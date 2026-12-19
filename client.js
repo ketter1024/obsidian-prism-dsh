@@ -10312,13 +10312,16 @@ var RADII = [
 ];
 var AMBIENT = [
   { id: "0", mul: 0 },
-  { id: "35", mul: 0.45 },
-  { id: "70", mul: 0.78 },
+  { id: "25", mul: 0.25 },
+  { id: "50", mul: 0.5 },
+  { id: "75", mul: 0.75 },
   { id: "100", mul: 1 }
 ];
-var AMBIENT_IDS = ["0", "35", "70", "100"];
+var AMBIENT_IDS = ["0", "25", "50", "75", "100"];
 function ambientMul(id) {
-  return (AMBIENT.find((item) => item.id === id) || AMBIENT[AMBIENT.length - 1]).mul;
+  const n = Number(id);
+  if (Number.isFinite(n)) return Math.max(0, Math.min(1, n / 100));
+  return 1;
 }
 function accentMul(accentId) {
   return accentId === "mono" ? 0.32 : 1;
@@ -10335,9 +10338,7 @@ var SQUIRCLE_CSS = `
 `;
 var AMBIENT_CSS = [
   'html[data-opd-ambient="0"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:0!important;visibility:hidden!important}',
-  'html[data-opd-ambient="35"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:.38}',
-  'html[data-opd-ambient="70"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:.72}',
-  'html[data-opd-ambient="100"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:1}',
+  'html[data-opd-ambient]:not([data-opd-ambient="0"]) :is(.opd-rim-frame,.opd-conv-aura){opacity:var(--opd-ambient-mul,1)}',
   "@media (prefers-reduced-transparency:reduce){html[data-opd-ambient] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:.72}}"
 ].join("");
 
@@ -14151,17 +14152,19 @@ function attachHeroRipple(stage, initialOptions) {
   let convLevel = initialOptions.convLevel || "medium";
   let convAuraEnabled = initialOptions.convAura !== false;
   let darkAura = initialOptions.darkAura || "balanced";
+  let ambientPct = Number.isFinite(Number(initialOptions.ambient)) ? clamp2(Number(initialOptions.ambient), 0, 100) : 100;
   let targetFps = initialOptions.targetFps || "auto";
   let paletteId = initialOptions.palette;
   let accentId = initialOptions.accent;
   let scheme = initialOptions.scheme;
   let tokens = resolveRippleTokens(paletteId, accentId, scheme);
+  const ambientScale = () => clamp2(ambientPct / 100, 0, 1);
   const darkAuraScale = () => tokens.dark ? { subtle: 0.72, balanced: 1, vivid: 1.24 }[darkAura] || 1 : 1;
   const convGlowParams = () => {
-    if (!tokens.dark) return { strength: 0.52, reach: 0.24, prism: 0.55 };
-    if (darkAura === "subtle") return { strength: 0.42, reach: 0.23, prism: 0.78 };
-    if (darkAura === "vivid") return { strength: 0.82, reach: 0.33, prism: 0.96 };
-    return { strength: 0.62, reach: 0.28, prism: 0.88 };
+    if (!tokens.dark) return { strength: 0.36, reach: 0.16, prism: 0.5 };
+    if (darkAura === "subtle") return { strength: 0.24, reach: 0.145, prism: 0.72 };
+    if (darkAura === "vivid") return { strength: 0.54, reach: 0.21, prism: 0.92 };
+    return { strength: 0.38, reach: 0.175, prism: 0.84 };
   };
   const targetMinGapMs = () => {
     const n = Number(targetFps);
@@ -14397,13 +14400,14 @@ function attachHeroRipple(stage, initialOptions) {
       auraState.f = 0;
     }
     const pal = buildFieldPalette(animTime);
+    const amb = ambientScale();
     if (mode === "home") {
       glow?.draw?.(animTime, {
         dark: pal.dark,
         still,
         strength: inTide ? horizonState.strength : 1,
         reach: horizonState.reach,
-        ambientIntensity: 1,
+        ambientIntensity: amb,
         spectrum: tokens.spectrum
       });
     } else if (convAuraEnabled) {
@@ -14413,11 +14417,11 @@ function attachHeroRipple(stage, initialOptions) {
         dark: pal.dark,
         still,
         conv: true,
-        strength: clamp2(gp.strength * (1 + 0.05 * mw), 0.1, 1),
-        reach: clamp2(gp.reach + 0.01 * mw, 0.12, 0.5),
+        strength: clamp2(gp.strength * (1 + 0.05 * mw), 0.05, 1),
+        reach: clamp2(gp.reach + 8e-3 * mw, 0.1, 0.35),
         prism: gp.prism,
         speed: 0.72,
-        ambientIntensity: 1,
+        ambientIntensity: amb,
         spectrum: tokens.spectrum
       });
     }
@@ -14693,18 +14697,20 @@ function attachHeroRipple(stage, initialOptions) {
     onPointerDown,
     onInteraction,
     refreshCalmZones: updateCalmZones,
-    updateMode(nextMode, nextConvLevel, nextDarkAura, nextTargetFps, nextConvAura) {
+    updateMode(nextMode, nextConvLevel, nextDarkAura, nextTargetFps, nextConvAura, nextAmbient) {
       const m = nextMode || "home";
       const lv = nextConvLevel || "medium";
       const da = nextDarkAura || "balanced";
       const fps = nextTargetFps || "auto";
       const ca = nextConvAura !== false;
-      if (m === mode && lv === convLevel && da === darkAura && fps === targetFps && ca === convAuraEnabled) return;
+      const ap = Number.isFinite(Number(nextAmbient)) ? clamp2(Number(nextAmbient), 0, 100) : 100;
+      if (m === mode && lv === convLevel && da === darkAura && fps === targetFps && ca === convAuraEnabled && ap === ambientPct) return;
       mode = m;
       convLevel = lv;
       darkAura = da;
       targetFps = fps;
       convAuraEnabled = ca;
+      ambientPct = ap;
       bgHost.setAttribute("data-ripple-mode", mode);
       syncModeDisplay();
       glow?.invalidate?.();
@@ -14764,14 +14770,14 @@ function attachHeroRipple(stage, initialOptions) {
 }
 function createHeroSweep(React3) {
   const h2 = React3.createElement;
-  return function HeroSweepCanvas({ palette, accent, scheme, glass, mode = "home", convLevel = "medium", convAura = true, darkAura = "balanced", targetFps = "auto", handleRef }) {
+  return function HeroSweepCanvas({ palette, accent, scheme, glass, mode = "home", convLevel = "medium", convAura = true, darkAura = "balanced", ambient = "100", targetFps = "auto", handleRef }) {
     const stageRef = React3.useRef(null);
     const engineRef = React3.useRef(null);
     const prevKeyRef = React3.useRef(`${palette}:${accent}:${scheme}`);
     React3.useEffect(() => {
       const stage = stageRef.current;
       if (!stage) return;
-      const engine = attachHeroRipple(stage, { palette, accent, scheme, mode, convLevel, convAura, darkAura, targetFps });
+      const engine = attachHeroRipple(stage, { palette, accent, scheme, mode, convLevel, convAura, darkAura, ambient, targetFps });
       engineRef.current = engine;
       if (handleRef) handleRef.current = engine;
       return () => {
@@ -14781,8 +14787,8 @@ function createHeroSweep(React3) {
       };
     }, []);
     React3.useEffect(() => {
-      engineRef.current?.updateMode?.(mode, convLevel, darkAura, targetFps, convAura);
-    }, [mode, convLevel, darkAura, targetFps, convAura]);
+      engineRef.current?.updateMode?.(mode, convLevel, darkAura, targetFps, convAura, ambient);
+    }, [mode, convLevel, darkAura, targetFps, convAura, ambient]);
     React3.useEffect(() => {
       const engine = engineRef.current;
       if (!engine) return;
@@ -18546,7 +18552,7 @@ function buildGlassCss(theme, level) {
     "@keyframes opd-rim-orbit{from{--opd-rim-angle:324deg}to{--opd-rim-angle:684deg}}",
     '[data-conversation-region="chat"]{isolation:isolate}',
     `[data-conversation-region="chat"]::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse 84% 46% at 50% 104%,${coreGlow},transparent 72%),radial-gradient(ellipse 52% 36% at 78% 102%,${accentGlow},transparent 68%),radial-gradient(ellipse 46% 32% at 22% 106%,${secondaryGlow},transparent 70%)}`,
-    '[data-conversation-region="chat"][data-content-phase="hero"]:has(.opd-hero-bg)::before{opacity:0}',
+    '[data-conversation-region="chat"]:has(.opd-hero-bg)::before{opacity:0}',
     // Docked session panel right-edge convergence (active & settling phases)
     `[data-conversation-region="chat"]:is([data-content-phase="active"],[data-content-phase="settling"])::before{right:${activeEndInset};background:radial-gradient(ellipse 64% 46% at 50% 104%,${coreGlow},transparent 72%),radial-gradient(ellipse 36% 34% at 68% 102%,${accentGlow},transparent 68%),radial-gradient(ellipse 36% 32% at 32% 106%,${secondaryGlow},transparent 70%)}`,
     '[data-conversation-region="chat"]:is([data-content-phase="active"],[data-content-phase="settling"]):has([data-session-panel-moving])::before{transition:right 160ms cubic-bezier(0.4,0,0.2,1)}',
@@ -18723,7 +18729,7 @@ function sanitizePrefs(raw) {
     accent: accentValid ? src.accent : DEFAULT_PREFS.accent,
     radius: radiusValid ? src.radius : DEFAULT_PREFS.radius,
     glass: GLASS_LEVELS.includes(src.glass) ? src.glass : DEFAULT_PREFS.glass,
-    ambient: AMBIENT_IDS.includes(src.ambient) ? src.ambient : DEFAULT_PREFS.ambient,
+    ambient: src.ambient !== void 0 && Number.isFinite(Number(src.ambient)) ? String(clamp3(src.ambient, 0, 100, Number(DEFAULT_PREFS.ambient))) : DEFAULT_PREFS.ambient,
     darkAura: DARK_AURA_LEVELS.includes(src.darkAura) ? src.darkAura : DEFAULT_PREFS.darkAura,
     targetFps: TARGET_FPS_OPTIONS.includes(String(src.targetFps)) ? String(src.targetFps) : DEFAULT_PREFS.targetFps,
     motion: MOTION_TIERS.includes(src.motion) ? src.motion : DEFAULT_PREFS.motion,
@@ -19749,8 +19755,21 @@ function createPrismDock(React3) {
         h2(
           "div",
           { className: "opd-dock-row" },
-          h2("span", { className: "opd-dock-label" }, t("ambient")),
-          h2(Seg, { options: AMBIENT_IDS, value: prefs.ambient, onChange: (v) => controller.update({ ambient: v }), labelFn: (v) => t(`ambient.${v}`) })
+          h2("span", { className: "opd-dock-label" }, `${t("ambient")}: ${prefs.ambient}%`),
+          h2(
+            "div",
+            { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end" } },
+            h2("input", {
+              type: "range",
+              className: "opd-slider",
+              min: 0,
+              max: 100,
+              step: 5,
+              value: Number(prefs.ambient) || 0,
+              onChange: (e) => controller.update({ ambient: String(e.target.value) })
+            }),
+            h2(Seg, { options: AMBIENT_IDS, value: String(prefs.ambient), onChange: (v) => controller.update({ ambient: v }), labelFn: (v) => `${v}%` })
+          )
         ),
         h2(
           "div",
@@ -21163,6 +21182,7 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
   const heroSweep = React2.useSyncExternalStore(controller.subscribe, () => controller.get().heroSweep);
   const convRipple = React2.useSyncExternalStore(controller.subscribe, () => controller.get().convRipple);
   const darkAura = React2.useSyncExternalStore(controller.subscribe, () => controller.get().darkAura);
+  const ambient = React2.useSyncExternalStore(controller.subscribe, () => controller.get().ambient);
   const targetFps = React2.useSyncExternalStore(controller.subscribe, () => controller.get().targetFps);
   const showHeatmap = React2.useSyncExternalStore(controller.subscribe, () => controller.get().showHeatmap);
   const heatmapCollapsed = React2.useSyncExternalStore(controller.subscribe, () => controller.get().heatmapCollapsed);
@@ -21200,6 +21220,7 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
       convLevel: convRipple,
       convAura,
       darkAura,
+      ambient,
       targetFps,
       handleRef: stageHandleRef
     }) : null,

@@ -162,7 +162,7 @@ export function buildGlassCss(theme, level) {
       + `background:radial-gradient(ellipse 84% 46% at 50% 104%,${coreGlow},transparent 72%),`
       + `radial-gradient(ellipse 52% 36% at 78% 102%,${accentGlow},transparent 68%),`
       + `radial-gradient(ellipse 46% 32% at 22% 106%,${secondaryGlow},transparent 70%)}`,
-    '[data-conversation-region="chat"][data-content-phase="hero"]:has(.opd-hero-bg)::before{opacity:0}',
+    '[data-conversation-region="chat"]:has(.opd-hero-bg)::before{opacity:0}',
     // Docked session panel right-edge convergence (active & settling phases)
     '[data-conversation-region="chat"]:is([data-content-phase="active"],[data-content-phase="settling"])::before{'
       + `right:${activeEndInset};`

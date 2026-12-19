@@ -533,13 +533,16 @@ export const RADII = [
 
 export const AMBIENT = [
   { id: '0', mul: 0 },
-  { id: '35', mul: 0.45 },
-  { id: '70', mul: 0.78 },
+  { id: '25', mul: 0.25 },
+  { id: '50', mul: 0.5 },
+  { id: '75', mul: 0.75 },
   { id: '100', mul: 1 },
 ]
-export const AMBIENT_IDS = ['0', '35', '70', '100']
+export const AMBIENT_IDS = ['0', '25', '50', '75', '100']
 export function ambientMul(id) {
-  return (AMBIENT.find(item => item.id === id) || AMBIENT[AMBIENT.length - 1]).mul
+  const n = Number(id)
+  if (Number.isFinite(n)) return Math.max(0, Math.min(1, n / 100))
+  return 1
 }
 export function accentMul(accentId) {
   return accentId === 'mono' ? 0.32 : 1
@@ -558,8 +561,6 @@ export const SQUIRCLE_CSS = `
 
 export const AMBIENT_CSS = [
   'html[data-opd-ambient="0"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:0!important;visibility:hidden!important}',
-  'html[data-opd-ambient="35"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:.38}',
-  'html[data-opd-ambient="70"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:.72}',
-  'html[data-opd-ambient="100"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:1}',
+  'html[data-opd-ambient]:not([data-opd-ambient="0"]) :is(.opd-rim-frame,.opd-conv-aura){opacity:var(--opd-ambient-mul,1)}',
   '@media (prefers-reduced-transparency:reduce){html[data-opd-ambient] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:.72}}',
 ].join('')

@@ -56,6 +56,7 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
   const heroSweep = React.useSyncExternalStore(controller.subscribe, () => controller.get().heroSweep)
   const convRipple = React.useSyncExternalStore(controller.subscribe, () => controller.get().convRipple)
   const darkAura = React.useSyncExternalStore(controller.subscribe, () => controller.get().darkAura)
+  const ambient = React.useSyncExternalStore(controller.subscribe, () => controller.get().ambient)
   const targetFps = React.useSyncExternalStore(controller.subscribe, () => controller.get().targetFps)
   const showHeatmap = React.useSyncExternalStore(controller.subscribe, () => controller.get().showHeatmap)
   const heatmapCollapsed = React.useSyncExternalStore(controller.subscribe, () => controller.get().heatmapCollapsed)
@@ -95,6 +96,7 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
         convLevel: convRipple,
         convAura,
         darkAura,
+        ambient,
         targetFps,
         handleRef: stageHandleRef,
       })

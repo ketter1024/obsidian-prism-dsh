@@ -104,7 +104,9 @@ export function sanitizePrefs(raw) {
     accent: accentValid ? src.accent : DEFAULT_PREFS.accent,
     radius: radiusValid ? src.radius : DEFAULT_PREFS.radius,
     glass: GLASS_LEVELS.includes(src.glass) ? src.glass : DEFAULT_PREFS.glass,
-    ambient: AMBIENT_IDS.includes(src.ambient) ? src.ambient : DEFAULT_PREFS.ambient,
+    ambient: src.ambient !== undefined && Number.isFinite(Number(src.ambient))
+      ? String(clamp(src.ambient, 0, 100, Number(DEFAULT_PREFS.ambient)))
+      : DEFAULT_PREFS.ambient,
     darkAura: DARK_AURA_LEVELS.includes(src.darkAura) ? src.darkAura : DEFAULT_PREFS.darkAura,
     targetFps: TARGET_FPS_OPTIONS.includes(String(src.targetFps)) ? String(src.targetFps) : DEFAULT_PREFS.targetFps,
     motion: MOTION_TIERS.includes(src.motion) ? src.motion : DEFAULT_PREFS.motion,
