@@ -67,7 +67,7 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
   const radius = React.useSyncExternalStore(controller.subscribe, () => controller.get().radius)
   const scheme = React.useSyncExternalStore(controller.subscribe, () => controller.getColorScheme())
   const stageHandleRef = React.useRef(null)
-  const rippleActive = !batterySaver && (hero ? heroSweep : convRipple !== 'off')
+  const rippleActive = !batterySaver && (hero ? heroSweep : (convRipple !== 'off' || convAura))
 
   React.useEffect(() => {
     if (!rippleActive) return undefined
@@ -93,6 +93,7 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
         glass,
         mode: hero ? 'home' : 'conv',
         convLevel: convRipple,
+        convAura,
         darkAura,
         targetFps,
         handleRef: stageHandleRef,

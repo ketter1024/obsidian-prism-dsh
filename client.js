@@ -14149,6 +14149,7 @@ function attachHeroRipple(stage, initialOptions) {
   let winBlurred = false;
   let mode = initialOptions.mode || "home";
   let convLevel = initialOptions.convLevel || "medium";
+  let convAuraEnabled = initialOptions.convAura !== false;
   let darkAura = initialOptions.darkAura || "balanced";
   let targetFps = initialOptions.targetFps || "auto";
   let paletteId = initialOptions.palette;
@@ -14156,12 +14157,21 @@ function attachHeroRipple(stage, initialOptions) {
   let scheme = initialOptions.scheme;
   let tokens = resolveRippleTokens(paletteId, accentId, scheme);
   const darkAuraScale = () => tokens.dark ? { subtle: 0.72, balanced: 1, vivid: 1.24 }[darkAura] || 1 : 1;
+  const convGlowParams = () => {
+    if (!tokens.dark) return { strength: 0.52, reach: 0.24, prism: 0.55 };
+    if (darkAura === "subtle") return { strength: 0.42, reach: 0.23, prism: 0.78 };
+    if (darkAura === "vivid") return { strength: 0.82, reach: 0.33, prism: 0.96 };
+    return { strength: 0.62, reach: 0.28, prism: 0.88 };
+  };
   const targetMinGapMs = () => {
     const n = Number(targetFps);
     return Number.isFinite(n) && n > 0 ? Math.max(4, Math.floor(1e3 / n)) : 0;
   };
   function syncModeDisplay() {
-    glowCanvas.style.display = mode === "home" ? "" : "none";
+    const showGlow = mode === "home" || mode === "conv" && convAuraEnabled;
+    const showField = mode === "home" || mode === "conv" && convLevel !== "off";
+    glowCanvas.style.display = showGlow ? "" : "none";
+    fieldCanvas.style.display = showField ? "" : "none";
   }
   syncModeDisplay();
   let width = 0;
@@ -14396,8 +14406,24 @@ function attachHeroRipple(stage, initialOptions) {
         ambientIntensity: 1,
         spectrum: tokens.spectrum
       });
+    } else if (convAuraEnabled) {
+      const gp = convGlowParams();
+      const mw = still ? 0 : 0.65 * Math.sin(animTime * 84e-5) + 0.35 * Math.sin(animTime * 51e-5 + 1.3);
+      glow?.draw?.(animTime, {
+        dark: pal.dark,
+        still,
+        conv: true,
+        strength: clamp2(gp.strength * (1 + 0.05 * mw), 0.1, 1),
+        reach: clamp2(gp.reach + 0.01 * mw, 0.12, 0.5),
+        prism: gp.prism,
+        speed: 0.72,
+        ambientIntensity: 1,
+        spectrum: tokens.spectrum
+      });
     }
-    field?.draw?.(animTime, pal, still);
+    if (mode === "home" || convLevel !== "off") {
+      field?.draw?.(animTime, pal, still);
+    }
     lastDrawNow = now;
     forceDraw = false;
     return true;
@@ -14667,16 +14693,18 @@ function attachHeroRipple(stage, initialOptions) {
     onPointerDown,
     onInteraction,
     refreshCalmZones: updateCalmZones,
-    updateMode(nextMode, nextConvLevel, nextDarkAura, nextTargetFps) {
+    updateMode(nextMode, nextConvLevel, nextDarkAura, nextTargetFps, nextConvAura) {
       const m = nextMode || "home";
       const lv = nextConvLevel || "medium";
       const da = nextDarkAura || "balanced";
       const fps = nextTargetFps || "auto";
-      if (m === mode && lv === convLevel && da === darkAura && fps === targetFps) return;
+      const ca = nextConvAura !== false;
+      if (m === mode && lv === convLevel && da === darkAura && fps === targetFps && ca === convAuraEnabled) return;
       mode = m;
       convLevel = lv;
       darkAura = da;
       targetFps = fps;
+      convAuraEnabled = ca;
       bgHost.setAttribute("data-ripple-mode", mode);
       syncModeDisplay();
       glow?.invalidate?.();
@@ -14736,14 +14764,14 @@ function attachHeroRipple(stage, initialOptions) {
 }
 function createHeroSweep(React3) {
   const h2 = React3.createElement;
-  return function HeroSweepCanvas({ palette, accent, scheme, glass, mode = "home", convLevel = "medium", darkAura = "balanced", targetFps = "auto", handleRef }) {
+  return function HeroSweepCanvas({ palette, accent, scheme, glass, mode = "home", convLevel = "medium", convAura = true, darkAura = "balanced", targetFps = "auto", handleRef }) {
     const stageRef = React3.useRef(null);
     const engineRef = React3.useRef(null);
     const prevKeyRef = React3.useRef(`${palette}:${accent}:${scheme}`);
     React3.useEffect(() => {
       const stage = stageRef.current;
       if (!stage) return;
-      const engine = attachHeroRipple(stage, { palette, accent, scheme, mode, convLevel, darkAura, targetFps });
+      const engine = attachHeroRipple(stage, { palette, accent, scheme, mode, convLevel, convAura, darkAura, targetFps });
       engineRef.current = engine;
       if (handleRef) handleRef.current = engine;
       return () => {
@@ -14753,8 +14781,8 @@ function createHeroSweep(React3) {
       };
     }, []);
     React3.useEffect(() => {
-      engineRef.current?.updateMode?.(mode, convLevel, darkAura, targetFps);
-    }, [mode, convLevel, darkAura, targetFps]);
+      engineRef.current?.updateMode?.(mode, convLevel, darkAura, targetFps, convAura);
+    }, [mode, convLevel, darkAura, targetFps, convAura]);
     React3.useEffect(() => {
       const engine = engineRef.current;
       if (!engine) return;
@@ -21146,7 +21174,7 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
   const radius = React2.useSyncExternalStore(controller.subscribe, () => controller.get().radius);
   const scheme = React2.useSyncExternalStore(controller.subscribe, () => controller.getColorScheme());
   const stageHandleRef = React2.useRef(null);
-  const rippleActive = !batterySaver && (hero ? heroSweep : convRipple !== "off");
+  const rippleActive = !batterySaver && (hero ? heroSweep : convRipple !== "off" || convAura);
   React2.useEffect(() => {
     if (!rippleActive) return void 0;
     const id = window.requestAnimationFrame?.(() => {
@@ -21170,6 +21198,7 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
       glass,
       mode: hero ? "home" : "conv",
       convLevel: convRipple,
+      convAura,
       darkAura,
       targetFps,
       handleRef: stageHandleRef
