@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "title": "Obsidian Prism DSH",
+    "description": "面向 DeepSeek Harness 的原生光学界面复刻套件：Prism Dock 右侧控制中枢、四套深浅光学配色、2D 元素周期表模型选择器、壁纸工作室、512K 浅水物理上下文试管、阻尼弹簧动效与流式墨迹、五层叠塔像素伙伴与 18 项羁绊图鉴、思维链翻译、工作台折叠/大纲及会话管理。",
+    "detail": "docs/DETAIL.md"
+  },
+  "sessionManager": {
+    "menu.delete": "删除会话",
+    "dialog.title": "删除会话？",
+    "dialog.body": "将永久删除“{title}”及其全部消息记录。",
+    "dialog.cancel": "取消",
+    "dialog.delete": "删除",
+    "dialog.deleting": "正在删除…",
+    "dialog.close": "完成",
+    "dialog.deferredTitle": "会话已归档",
+    "dialog.deferredBody": "“{title}”正在 Harness 中打开，现已归档。下次启动 Harness 时将永久删除。你可以在「已归档会话」中取消删除。",
+    "error.session-busy": "另一个 Harness 进程正在写入该会话，请稍后重试。",
+    "error.session-open": "该会话正在 Harness 中打开，暂时无法删除。",
+    "error.delete-failed": "无法完成会话删除，请检查会话列表后重试。",
+    "error.bad-request": "删除请求无效。",
+    "error.unknown-location": "该会话的存储格式不支持删除。",
+    "error.forbidden": "仅会话所有者可以删除会话。",
+    "error.timeout": "Harness 未及时响应，请先检查会话列表再重试。",
+    "error.unknown": "无法删除会话。",
+    "archived.title": "已归档会话",
+    "archived.intro": "可在侧栏的会话菜单中归档会话。删除会永久移除该会话的消息记录。",
+    "archived.empty": "暂无已归档会话。",
+    "archived.unarchive": "取消归档",
+    "archived.untitled": "未命名会话",
+    "archived.confirm": "彻底删除？",
+    "archived.cancelDeletion": "取消删除",
+    "archived.pending": "Harness 重启后将永久删除",
+    "archived.unarchiveFailed": "无法取消归档，请稍后重试。",
+    "time.now": "刚刚",
+    "time.minutes": "{n}分钟前",
+    "time.hours": "{n}小时前",
+    "time.days": "{n}天前",
+    "time.date": "{y}年{m}月{d}日"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "title": "Obsidian Prism DSH",
+    "description": "Full native Cordis replication of RMvdesi/obsidian-prism for DeepSeek Harness: Prism Dock control center, 4 optical themes, 2D periodic model picker, wallpaper studio, 512K physics context vial, damped-spring motion & stream choreography, 5-layer pixel companions with 18-interaction bond codex, thought translator, workbench code folding/turn outline, and session manager.",
+    "detail": "docs/DETAIL.md"
+  },
+  "sessionManager": {
+    "menu.delete": "Delete session",
+    "dialog.title": "Delete session?",
+    "dialog.body": "This permanently deletes “{title}” and its message history.",
+    "dialog.cancel": "Cancel",
+    "dialog.delete": "Delete",
+    "dialog.deleting": "Deleting…",
+    "dialog.close": "Done",
+    "dialog.deferredTitle": "Session archived",
+    "dialog.deferredBody": "“{title}” is open in Harness and has been archived. Harness will permanently delete it the next time it starts. You can cancel this in Archived sessions.",
+    "error.session-busy": "Another Harness process is writing this session. Try again in a moment.",
+    "error.session-open": "This session is open in Harness and cannot be deleted right now.",
+    "error.delete-failed": "Harness could not finish deleting the session. Check the session list before retrying.",
+    "error.bad-request": "The delete request was invalid.",
+    "error.unknown-location": "Harness cannot delete sessions in this storage format.",
+    "error.forbidden": "Only the Harness owner can delete sessions.",
+    "error.timeout": "Harness did not answer in time. Check the session list before retrying.",
+    "error.unknown": "The session could not be deleted.",
+    "archived.title": "Archived sessions",
+    "archived.intro": "You can archive a session from its sidebar menu. Deleting it permanently removes its message history.",
+    "archived.empty": "No archived sessions.",
+    "archived.unarchive": "Unarchive",
+    "archived.untitled": "Untitled session",
+    "archived.confirm": "Delete permanently?",
+    "archived.cancelDeletion": "Cancel deletion",
+    "archived.pending": "Will be permanently deleted when Harness restarts",
+    "archived.unarchiveFailed": "The session could not be restored. Try again in a moment.",
+    "time.now": "Just now",
+    "time.minutes": "{n} min ago",
+    "time.hours": "{n} h ago",
+    "time.days": "{n} d ago",
+    "time.date": "{y}-{m}-{d}"
+  }
+}

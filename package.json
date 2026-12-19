@@ -1,0 +1,77 @@
+{
+  "name": "obsidian-prism-dsh",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "Full native Cordis replication of RMvdesi/obsidian-prism (v1.1) for DeepSeek Harness (DSH): Prism Dock, 4 optical themes, 2D periodic model picker, wallpaper studio, 512K context vial, spring motion, stream choreography, pixel companions with 18-interaction bond codex, thought translator, workbench enhancers, and session manager.",
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.4.0-0",
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ketter1024/obsidian-prism-dsh.git"
+  },
+  "homepage": "https://github.com/ketter1024/obsidian-prism-dsh#readme",
+  "bugs": {
+    "url": "https://github.com/ketter1024/obsidian-prism-dsh/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-theme",
+    "obsidian-prism",
+    "cordis",
+    "optical-ui",
+    "prism-dock",
+    "periodic-picker"
+  ],
+  "icon": "./icon.svg",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "host/*.js",
+    "client.js",
+    "cordis.patch.yml",
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES.md",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.en.md"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node scripts/verify-all.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-theme",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-settings-general",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}

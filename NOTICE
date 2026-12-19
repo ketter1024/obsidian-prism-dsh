@@ -1,0 +1,38 @@
+Obsidian Prism DSH (obsidian-prism-dsh) — Full Native Cordis Replication for DeepSeek Harness
+Copyright (C) 2026 RMvdesi (https://github.com/RMvdesi/obsidian-prism)
+DSH Flagship Replication Modifications (C) 2026 ketter1024 (Modified 2026-12-20)
+
+================================================================================
+1. LICENSE & SECTION 7 ATTRIBUTION OBLIGATIONS (GPL-3.0-only)
+================================================================================
+
+This project is a derivative work of Obsidian Prism (https://github.com/RMvdesi/obsidian-prism)
+by @RMvdesi, licensed under the GNU General Public License v3.0 (GPL-3.0-only).
+See `LICENSE` in the root directory for the complete license text.
+
+Modification Summary (2026-12-20):
+- Re-architected and replicated RMvdesi/obsidian-prism (v1.1.0-beta.6) onto the native
+  DeepSeek Harness (DSH) Cordis plugin runtime with ZERO CDP debugging injection,
+  ZERO background daemons, and ZERO host binary/DOM patching.
+- Added DSH-native host services (`host/translate-service.js`, `host/wallpaper-service.js`,
+  `host/session-manager.js`) using only Node.js built-ins.
+- Replicated Prism Dock (Ch20), 4 smoked optical themes + auto-pairing + follow-model
+  accent, 2D periodic model picker (Ch8), wallpaper studio (Ch7), 512K physical
+  shallow-water context vial (Ch13), 4-tier damped-spring motion & smooth caret,
+  5-step CSS.highlights stream choreography & Conv-Aura, 5-layer pixel companions
+  with DeepSeek blue whale + winter decor + 18-interaction bond codex (Ch10/Ch10.5),
+  visual accents (Ch22), custom fonts & live custom.css (Ch19), workbench code fold &
+  turn outline (Ch15/Ch16), composer drafts (Ch25), context guard (Ch24), thought
+  translator (Ch5), home fluid dispersion + 3-tab Studio dashboard (Ch12), and session
+  manager.
+- Reference Cordis host contract findings from Neflibata02/dsh-Obsidian-Prism and
+  ketter1024/dsh-obsidian-prism (GPL-3.0-only).
+
+Original Attribution Chain Preserved:
+  - Project: Obsidian Prism
+  - Author:  RMvdesi
+  - Source:  https://github.com/RMvdesi/obsidian-prism
+
+Non-Endorsement & Trademark Notice:
+  This community plugin is independent and is NOT affiliated with or endorsed by
+  DeepSeek, Google LLC, or RMvdesi as an official release.
