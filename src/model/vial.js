@@ -35,6 +35,8 @@ export const VIAL_CSS = `
   align-items: center !important;
   justify-content: flex-end !important;
   gap: 10px !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
   border: 0 !important;
@@ -45,6 +47,24 @@ export const VIAL_CSS = `
 [data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-slot="conversation.composer.dock"] > * {
   pointer-events: auto !important;
   flex-shrink: 0 !important;
+}
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-opd-dock-compact="1"],
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-opd-dock-compact="1"] [data-slot="conversation.composer.dock"] {
+  gap: 6px !important;
+  font-size: 10.5px !important;
+}
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-opd-dock-compact="1"] [data-composer-stat] {
+  min-width: 0 !important;
+  flex-shrink: 1 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+[data-composer-seat] [data-slot="conversation.composer.dock"]:not([data-opd-dock-inline="1"]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
 }
 [data-composer-seat]:has(.opd-vial-btn[data-opd-vial-mode="replace"]) :is(
   [data-slot-item="usage"]:not(:has(.opd-vial-btn)),
@@ -141,7 +161,9 @@ export function bindInlineComposerDock() {
 
   let disposed = false
   let raf = 0
+  let trackUntil = 0
   const activeMap = new Map() // seatEl -> { dockRow, hostEl }
+  const observedEls = new Set()
 
   const resolveDockRow = (seatEl, dockEl, card) => {
     let node = dockEl
@@ -160,11 +182,25 @@ export function bindInlineComposerDock() {
     const prev = activeMap.get(seatEl)
     if (!prev) return
     prev.dockRow?.removeAttribute?.('data-opd-dock-inline')
+    prev.dockRow?.removeAttribute?.('data-opd-dock-compact')
     prev.dockRow?.style?.removeProperty?.('--opd-dock-left')
     prev.dockRow?.style?.removeProperty?.('--opd-dock-top')
     prev.dockRow?.style?.removeProperty?.('--opd-dock-width')
     prev.hostEl?.removeAttribute?.('data-opd-dock-host')
     activeMap.delete(seatEl)
+  }
+
+  const measureDockNaturalWidth = (dockEl) => {
+    let total = 0
+    let count = 0
+    for (const child of Array.from(dockEl.children)) {
+      if (!(child instanceof Element)) continue
+      const r = child.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0) continue
+      total += Math.max(r.width, child.scrollWidth || 0)
+      count++
+    }
+    return count > 0 ? Math.ceil(total + Math.max(0, count - 1) * 10) : 0
   }
 
   const syncSeat = (seatEl) => {
@@ -181,7 +217,7 @@ export function bindInlineComposerDock() {
       return
     }
     const cr = card.getBoundingClientRect()
-    if (cr.width < 360 || cr.height < 48) {
+    if (cr.width < 420 || cr.height < 48) {
       clearEntry(seatEl)
       return
     }
@@ -219,8 +255,8 @@ export function bindInlineComposerDock() {
         if (r.left < rightMin) rightMin = r.left
       }
     }
-    const leftPad = Math.max(14, Math.ceil(leftMax - cr.left + 12))
-    const rightPad = Math.max(14, Math.ceil(cr.right - rightMin + 12))
+    const leftPad = Math.max(14, Math.ceil(leftMax - cr.left + 10))
+    const rightPad = Math.max(14, Math.ceil(cr.right - rightMin + 10))
     const freeSpan = cr.width - leftPad - rightPad
     if (freeSpan < 140) {
       clearEntry(seatEl)
@@ -241,21 +277,62 @@ export function bindInlineComposerDock() {
     dockRow.style.setProperty('--opd-dock-left', `${leftOffset}px`)
     dockRow.style.setProperty('--opd-dock-top', `${topOffset}px`)
     dockRow.style.setProperty('--opd-dock-width', `${Math.floor(freeSpan)}px`)
+
+    const naturalW = measureDockNaturalWidth(dockEl)
+    if (naturalW > freeSpan + 4) {
+      if (freeSpan < 180) {
+        // Too tight even for compact mode — drop cleanly below composer card without clipping
+        clearEntry(seatEl)
+        return
+      }
+      dockRow.setAttribute('data-opd-dock-compact', '1')
+    } else {
+      dockRow.removeAttribute('data-opd-dock-compact')
+    }
+  }
+
+  const refreshObservers = (seats) => {
+    if (!ro) return
+    const next = new Set()
+    if (document.body) next.add(document.body)
+    for (const chat of Array.from(document.querySelectorAll('[data-conversation-region="chat"]'))) next.add(chat)
+    for (const seat of seats) {
+      next.add(seat)
+      const card = seat.querySelector('[data-composer-card]')
+      if (card) next.add(card)
+      const dock = seat.querySelector('[data-slot="conversation.composer.dock"]')
+      if (dock) next.add(dock)
+    }
+    for (const el of [...observedEls]) {
+      if (!next.has(el)) { ro.unobserve(el); observedEls.delete(el) }
+    }
+    for (const el of next) {
+      if (!observedEls.has(el)) { ro.observe(el); observedEls.add(el) }
+    }
   }
 
   const syncAll = () => {
     raf = 0
     if (disposed) return
     const seats = Array.from(document.querySelectorAll('[data-composer-seat]'))
+    refreshObservers(seats)
     const live = new Set(seats)
     for (const oldSeat of [...activeMap.keys()]) {
       if (!live.has(oldSeat) || !oldSeat.isConnected) clearEntry(oldSeat)
     }
     for (const seat of seats) syncSeat(seat)
+    if (trackUntil > performance.now()) {
+      raf = window.requestAnimationFrame(syncAll)
+    }
   }
 
   const schedule = () => {
     if (!disposed && !raf) raf = window.requestAnimationFrame(syncAll)
+  }
+
+  const trackTransition = () => {
+    trackUntil = performance.now() + 280
+    schedule()
   }
 
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
@@ -270,19 +347,24 @@ export function bindInlineComposerDock() {
     : null
 
   if (document.body) {
-    ro?.observe(document.body)
     mo?.observe(document.body, { childList: true, subtree: true })
   }
   window.addEventListener('resize', schedule, { passive: true })
+  document.addEventListener('transitionrun', trackTransition, true)
+  document.addEventListener('transitionend', schedule, true)
   schedule()
 
   return {
     dispose() {
       disposed = true
+      trackUntil = 0
       if (raf) window.cancelAnimationFrame(raf)
       ro?.disconnect()
+      observedEls.clear()
       mo?.disconnect()
       window.removeEventListener('resize', schedule)
+      document.removeEventListener('transitionrun', trackTransition, true)
+      document.removeEventListener('transitionend', schedule, true)
       for (const seat of [...activeMap.keys()]) clearEntry(seat)
     },
   }

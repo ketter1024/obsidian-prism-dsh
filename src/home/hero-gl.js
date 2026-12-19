@@ -37,6 +37,8 @@ const PRESS_INTERACTIVE_SELECTOR = 'button,a,input,textarea,select,label,[conten
 const STAGE_CSS = [
   '[data-conversation-region="chat"]{position:relative;isolation:isolate}',
   '.opd-hero-bg{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}',
+  '[data-conversation-region="chat"]:is([data-content-phase="active"],[data-content-phase="settling"]) .opd-hero-bg{right:var(--dsh-chat-end-inset,0px)}',
+  '[data-conversation-region="chat"]:has([data-session-panel-moving]) .opd-hero-bg{transition:right 160ms cubic-bezier(0.4,0,0.2,1)}',
   '.opd-hero-glow{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:0}',
   '.opd-hero-canvas{position:relative;display:block;pointer-events:none;z-index:1}',
   '@media (prefers-reduced-transparency:reduce){.opd-hero-bg{opacity:.72}}',

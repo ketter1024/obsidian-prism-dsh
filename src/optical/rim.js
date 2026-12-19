@@ -934,7 +934,8 @@ export function createComposerRim(React) {
       document.addEventListener('visibilitychange', onVis)
       window.addEventListener('resize', onLayout, { passive: true })
       window.addEventListener('scroll', onLayout, { passive: true, capture: true })
-      chatEl?.addEventListener('transitionend', onLayout, true)
+      document.addEventListener('transitionrun', onLayout, true)
+      document.addEventListener('transitionend', onLayout, true)
 
       return () => {
         disposed = true
@@ -950,7 +951,8 @@ export function createComposerRim(React) {
         document.removeEventListener('visibilitychange', onVis)
         window.removeEventListener('resize', onLayout)
         window.removeEventListener('scroll', onLayout, true)
-        chatEl?.removeEventListener('transitionend', onLayout, true)
+        document.removeEventListener('transitionrun', onLayout, true)
+        document.removeEventListener('transitionend', onLayout, true)
         emitRimLight(null)
         hideFrameAndShrink()
       }

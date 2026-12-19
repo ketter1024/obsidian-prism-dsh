@@ -377,6 +377,7 @@ export function createComposerMascotOverlay(React) {
       if (chatEl?.getAttribute('data-conversation-variant') === 'embedded') return undefined
       let disposed = false
       let syncRaf = 0
+      let trackUntil = 0
       let observedScroller = null
       let observedLayout = []
 
@@ -449,6 +450,9 @@ export function createComposerMascotOverlay(React) {
         overlayEl.toggleAttribute('data-opd-above-queue', lifted)
 
         rigRef.current?.setState?.({ leftReserveWidth: leftReserve, rightReserveWidth: rightReserve })
+        if (trackUntil > performance.now() && !disposed && !syncRaf) {
+          syncRaf = window.requestAnimationFrame(alignToCard)
+        }
         return { leftReserve, rightReserve }
       }
 
@@ -456,6 +460,10 @@ export function createComposerMascotOverlay(React) {
         if (!disposed && !syncRaf) {
           syncRaf = window.requestAnimationFrame(alignToCard)
         }
+      }
+      const trackTransition = () => {
+        trackUntil = performance.now() + 280
+        scheduleAlign()
       }
       alignRef.current = scheduleAlign
 
@@ -527,7 +535,8 @@ export function createComposerMascotOverlay(React) {
       chatEl?.addEventListener('input', onInput, true)
       chatEl?.addEventListener('keydown', onKeyDown, true)
       window.addEventListener('resize', scheduleAlign, { passive: true })
-      chatEl?.addEventListener('transitionend', scheduleAlign, true)
+      document.addEventListener('transitionrun', trackTransition, true)
+      document.addEventListener('transitionend', scheduleAlign, true)
 
       const matchesSession = payload => {
         const incoming = payload?.sessionId
@@ -568,13 +577,15 @@ export function createComposerMascotOverlay(React) {
 
       return () => {
         disposed = true
+        trackUntil = 0
         if (syncRaf) window.cancelAnimationFrame(syncRaf)
         ro?.disconnect()
         mo?.disconnect()
         observedScroller?.removeEventListener('scroll', onScroll)
         chatEl?.removeEventListener('input', onInput, true)
         chatEl?.removeEventListener('keydown', onKeyDown, true)
-        chatEl?.removeEventListener('transitionend', scheduleAlign, true)
+        document.removeEventListener('transitionrun', trackTransition, true)
+        document.removeEventListener('transitionend', scheduleAlign, true)
         window.removeEventListener('resize', scheduleAlign)
         unsubs.forEach(off => off())
         alignRef.current = null

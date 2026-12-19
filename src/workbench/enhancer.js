@@ -34,8 +34,8 @@ const ENHANCER_CSS = `
   color: var(--dsw-alias-label-primary);
 }
 .opd-turn-rail {
-  position: fixed;
-  right: 8px;
+  position: absolute;
+  right: calc(var(--dsh-chat-end-inset, 0px) + 8px);
   top: 50%;
   transform: translateY(-50%);
   z-index: 15;
@@ -141,12 +141,17 @@ export function bindWorkbenchEnhancer() {
       clearRail()
       return
     }
-    if (!railEl || !railEl.isConnected) {
+    const chatRoot = document.querySelector('[data-conversation-region="chat"]:not([data-conversation-variant="embedded"])')
+      || document.querySelector('[data-conversation-region="chat"]')
+      || document.body
+    if (!railEl || !railEl.isConnected || railEl.parentElement !== chatRoot) {
+      if (railEl) railEl.remove()
       railEl = document.createElement('nav')
       railEl.className = 'opd-turn-rail'
       railEl.setAttribute('aria-label', 'Turn outline')
       railEl.setAttribute('data-opd-owned', '1')
-      document.body.appendChild(railEl)
+      if (chatRoot === document.body) railEl.style.position = 'fixed'
+      chatRoot.appendChild(railEl)
     }
     railEl.textContent = ''
     turns.slice(-24).forEach((el, idx) => {
