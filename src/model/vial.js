@@ -3,31 +3,84 @@ import { emitOpdEvent } from '../core/bus.js'
 
 const ReactDOM = require('react-dom')
 
-const VIAL_CSS = `
+export const VIAL_CSS = `
+[data-conversation-region="chat"][data-content-phase="active"] [data-composer-seat]:has([data-opd-dock-inline="1"]) {
+  padding-bottom: 20px !important;
+}
+[data-opd-dock-host="1"] {
+  position: relative !important;
+}
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"] {
+  position: absolute !important;
+  left: var(--opd-dock-left, 160px) !important;
+  top: var(--opd-dock-top, 0px) !important;
+  width: var(--opd-dock-width, auto) !important;
+  height: 28px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  z-index: 6 !important;
+}
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"] [data-slot="conversation.composer.dock"] {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  pointer-events: none !important;
+}
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"] [data-slot="conversation.composer.dock"] > *,
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-slot="conversation.composer.dock"] > * {
+  pointer-events: auto !important;
+  flex-shrink: 0 !important;
+}
+[data-composer-seat]:has(.opd-vial-btn[data-opd-vial-mode="replace"]) :is(
+  [data-slot-item="usage"]:not(:has(.opd-vial-btn)),
+  button:not(.opd-vial-btn):has(circle[stroke-dasharray])
+) {
+  display: none !important;
+}
 .opd-vial-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
-  height: 26px;
-  border-radius: 999px;
-  corner-shape: round;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2) 80%, transparent);
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 72%, transparent);
+  gap: 3px;
+  padding: 0 4px;
+  margin: 0;
+  height: 18px;
+  line-height: 1;
+  border-radius: 5px;
+  border: 0;
+  background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  vertical-align: middle;
   cursor: pointer;
-  transition: border-color 160ms ease, background-color 160ms ease;
+  transition: background-color 160ms ease, color 160ms ease;
 }
 .opd-vial-btn:hover {
-  border-color: var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-interactive-bg-hover, color-mix(in srgb, var(--dsw-alias-bg-layer-2) 72%, transparent));
   color: var(--dsw-alias-label-primary);
 }
 .opd-vial-canvas {
   display: block;
-  width: 16px;
-  height: 22px;
+  width: 11px;
+  height: 15px;
+  flex-shrink: 0;
 }
 .opd-vial-popover {
   position: fixed;
@@ -81,11 +134,166 @@ function pressureColor(ratio) {
   return '#3186ff'
 }
 
+export function bindInlineComposerDock() {
+  if (typeof document === 'undefined' || typeof window === 'undefined') {
+    return { dispose() {} }
+  }
+
+  let disposed = false
+  let raf = 0
+  const activeMap = new Map() // seatEl -> { dockRow, hostEl }
+
+  const resolveDockRow = (seatEl, dockEl, card) => {
+    let node = dockEl
+    while (
+      node.parentElement &&
+      node.parentElement !== seatEl &&
+      (!card || !node.parentElement.contains(card))
+    ) {
+      node = node.parentElement
+    }
+    if (card && node.contains(card)) return null
+    return node
+  }
+
+  const clearEntry = (seatEl) => {
+    const prev = activeMap.get(seatEl)
+    if (!prev) return
+    prev.dockRow?.removeAttribute?.('data-opd-dock-inline')
+    prev.dockRow?.style?.removeProperty?.('--opd-dock-left')
+    prev.dockRow?.style?.removeProperty?.('--opd-dock-top')
+    prev.dockRow?.style?.removeProperty?.('--opd-dock-width')
+    prev.hostEl?.removeAttribute?.('data-opd-dock-host')
+    activeMap.delete(seatEl)
+  }
+
+  const syncSeat = (seatEl) => {
+    const card = seatEl.querySelector('[data-composer-card]')
+    const dockEl = seatEl.querySelector('[data-slot="conversation.composer.dock"]')
+    if (!card || !dockEl || !dockEl.isConnected || dockEl.childElementCount === 0) {
+      clearEntry(seatEl)
+      return
+    }
+    const dockRow = resolveDockRow(seatEl, dockEl, card)
+    const hostEl = dockRow?.parentElement || null
+    if (!dockRow || !hostEl) {
+      clearEntry(seatEl)
+      return
+    }
+    const cr = card.getBoundingClientRect()
+    if (cr.width < 360 || cr.height < 48) {
+      clearEntry(seatEl)
+      return
+    }
+    const anchor = card.querySelector('[data-slot="conversation.input.right"], [data-slot="conversation.input.model"], button')
+    let rowEl = anchor
+    while (rowEl && rowEl.parentElement && rowEl.parentElement !== card) {
+      rowEl = rowEl.parentElement
+    }
+    if (!rowEl || rowEl.tagName === 'TEXTAREA') rowEl = card.lastElementChild
+    if (!rowEl || rowEl === card) {
+      clearEntry(seatEl)
+      return
+    }
+    const rr = rowEl.getBoundingClientRect()
+    if (rr.height <= 0 || rr.height > 72) {
+      clearEntry(seatEl)
+      return
+    }
+    const midX = cr.left + cr.width * 0.5
+    let leftMax = cr.left + 12
+    let rightMin = cr.right - 12
+    const candidates = [
+      ...Array.from(rowEl.children),
+      ...Array.from(rowEl.querySelectorAll('button, [role="button"], [role="combobox"], a, [data-slot="conversation.input.model"], [data-slot="conversation.input.right"]')),
+    ]
+    for (const ctrl of candidates) {
+      if (!(ctrl instanceof Element)) continue
+      const r = ctrl.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0 || r.width > cr.width * 0.65) continue
+      if (r.bottom < rr.top - 6 || r.top > rr.bottom + 6) continue
+      const cx = (r.left + r.right) * 0.5
+      if (cx < midX) {
+        if (r.right > leftMax) leftMax = r.right
+      } else {
+        if (r.left < rightMin) rightMin = r.left
+      }
+    }
+    const leftPad = Math.max(14, Math.ceil(leftMax - cr.left + 12))
+    const rightPad = Math.max(14, Math.ceil(cr.right - rightMin + 12))
+    const freeSpan = cr.width - leftPad - rightPad
+    if (freeSpan < 140) {
+      clearEntry(seatEl)
+      return
+    }
+    const prev = activeMap.get(seatEl)
+    if (prev && (prev.dockRow !== dockRow || prev.hostEl !== hostEl)) {
+      clearEntry(seatEl)
+    }
+    activeMap.set(seatEl, { dockRow, hostEl })
+    hostEl.setAttribute('data-opd-dock-host', '1')
+    const hostRect = hostEl.getBoundingClientRect()
+    const targetCenterY = (rr.top + rr.bottom) * 0.5
+    const dockHeight = 28
+    const topOffset = Math.round(targetCenterY - hostRect.top - dockHeight / 2)
+    const leftOffset = Math.round(cr.left - hostRect.left + leftPad)
+    dockRow.setAttribute('data-opd-dock-inline', '1')
+    dockRow.style.setProperty('--opd-dock-left', `${leftOffset}px`)
+    dockRow.style.setProperty('--opd-dock-top', `${topOffset}px`)
+    dockRow.style.setProperty('--opd-dock-width', `${Math.floor(freeSpan)}px`)
+  }
+
+  const syncAll = () => {
+    raf = 0
+    if (disposed) return
+    const seats = Array.from(document.querySelectorAll('[data-composer-seat]'))
+    const live = new Set(seats)
+    for (const oldSeat of [...activeMap.keys()]) {
+      if (!live.has(oldSeat) || !oldSeat.isConnected) clearEntry(oldSeat)
+    }
+    for (const seat of seats) syncSeat(seat)
+  }
+
+  const schedule = () => {
+    if (!disposed && !raf) raf = window.requestAnimationFrame(syncAll)
+  }
+
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
+  const mo = typeof MutationObserver === 'function'
+    ? new MutationObserver((records) => {
+      const relevant = records.some(rec => {
+        const t = rec.target instanceof Element ? rec.target : rec.target?.parentElement
+        return !t || !t.closest('.opd-pet-overlay, .opd-rim-frame, .opd-hero-bg')
+      })
+      if (relevant) schedule()
+    })
+    : null
+
+  if (document.body) {
+    ro?.observe(document.body)
+    mo?.observe(document.body, { childList: true, subtree: true })
+  }
+  window.addEventListener('resize', schedule, { passive: true })
+  schedule()
+
+  return {
+    dispose() {
+      disposed = true
+      if (raf) window.cancelAnimationFrame(raf)
+      ro?.disconnect()
+      mo?.disconnect()
+      window.removeEventListener('resize', schedule)
+      for (const seat of [...activeMap.keys()]) clearEntry(seat)
+    },
+  }
+}
+
 export function createContextVial(React) {
   const h = React.createElement
 
   return function ContextVial({ useProjection, controller, t }) {
     const scheme = React.useSyncExternalStore(controller.subscribe, () => controller.getColorScheme())
+    const vialMode = React.useSyncExternalStore(controller.subscribe, () => controller.get().vialMode)
     const pressure = typeof useProjection === 'function' ? useProjection('contextPressure') : null
     const breakdown = typeof useProjection === 'function' ? useProjection('contextBreakdown') : null
     const usage = typeof useProjection === 'function' ? useProjection('tokenUsage') : null
@@ -126,34 +334,36 @@ export function createContextVial(React) {
       let raf = 0
       let frames = 0
       const dpr = Math.min(2, window.devicePixelRatio || 1)
-      canvas.width = 16 * dpr
-      canvas.height = 22 * dpr
+      const cw = 12
+      const ch = 16
+      canvas.width = cw * dpr
+      canvas.height = ch * dpr
       ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0)
 
       const draw = () => {
         if (phys?.step) phys.step(1 / 60)
-        ctx2d.clearRect(0, 0, 16, 22)
+        ctx2d.clearRect(0, 0, cw, ch)
         // Tube clip
         ctx2d.save()
         ctx2d.beginPath()
-        ctx2d.roundRect(2.5, 2, 11, 18, 4.5)
+        ctx2d.roundRect(1.5, 1.25, 9, 13.5, 3.5)
         ctx2d.clip()
         // Background glass
         ctx2d.fillStyle = scheme === 'light' ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.08)'
-        ctx2d.fillRect(2.5, 2, 11, 18)
+        ctx2d.fillRect(1.5, 1.25, 9, 13.5)
         // Sloshing liquid surface from 24-node shallow-water physics
         const color = pressureColor(ratio)
-        const surfY = 20 - Math.max(0.1, ratio) * 16.5
+        const surfY = 14.75 - Math.max(0.1, ratio) * 12.2
         ctx2d.beginPath()
-        ctx2d.moveTo(2, 22)
-        const nodes = 12
+        ctx2d.moveTo(1, 16)
+        const nodes = 10
         for (let i = 0; i <= nodes; i++) {
-          const x = 2 + (i / nodes) * 12
+          const x = 1 + (i / nodes) * 10
           const nx = (i / nodes) * 2 - 1
-          const wave = phys?.sampleWaveAt ? phys.sampleWaveAt(nx) * 0.25 : Math.sin(frames * 0.08 + i) * 0.5
+          const wave = phys?.sampleWaveAt ? phys.sampleWaveAt(nx) * 0.2 : Math.sin(frames * 0.08 + i) * 0.4
           ctx2d.lineTo(x, surfY + wave)
         }
-        ctx2d.lineTo(14, 22)
+        ctx2d.lineTo(11, 16)
         ctx2d.closePath()
         ctx2d.fillStyle = color
         ctx2d.globalAlpha = 0.88
@@ -161,13 +371,13 @@ export function createContextVial(React) {
         // Gloss highlight
         ctx2d.globalAlpha = 0.45
         ctx2d.fillStyle = '#FFFFFF'
-        ctx2d.fillRect(4.5, 3, 1.5, 16)
+        ctx2d.fillRect(3.2, 2.2, 1.2, 11.6)
         ctx2d.restore()
         // Outer rim
         ctx2d.strokeStyle = scheme === 'light' ? 'rgba(15,23,42,0.28)' : 'rgba(255,255,255,0.28)'
-        ctx2d.lineWidth = 1
+        ctx2d.lineWidth = 0.9
         ctx2d.beginPath()
-        ctx2d.roundRect(2.5, 2, 11, 18, 4.5)
+        ctx2d.roundRect(1.5, 1.25, 9, 13.5, 3.5)
         ctx2d.stroke()
 
         frames++
@@ -277,11 +487,11 @@ export function createContextVial(React) {
       : null
 
     return h(React.Fragment, null,
-      h('style', { 'data-opd-vial': '1' }, VIAL_CSS),
       h('button', {
         ref: btnRef,
         type: 'button',
         className: 'opd-vial-btn',
+        'data-opd-vial-mode': vialMode,
         'aria-expanded': open,
         onClick: toggle,
         onPointerEnter: () => physRef.current?.injectSlosh?.(0.9),

@@ -173,12 +173,8 @@ export function buildGlassCss(theme, level) {
       + 'transition:right 160ms cubic-bezier(0.4,0,0.2,1)}',
     // Suppress ambient glow on full-bleed trace/stats overlays
     '[data-conversation-region="chat"]:has([data-conversation-composer-overlay])::before{display:none}',
-    '[data-conversation-region="chat"][data-content-phase="active"]:not(:has([data-conversation-composer-overlay])) [data-composer-seat][data-conversation-region="composer"]{'
-      + `background:radial-gradient(ellipse 64% 160% at 50% 120%,${seatCoreGlow},transparent 72%),`
-      + `radial-gradient(ellipse 36% 140% at 68% 118%,${seatAccentGlow},transparent 68%),`
-      + `radial-gradient(ellipse 36% 135% at 32% 122%,${seatSecondaryGlow},transparent 70%),`
-      + 'linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-base) 0%,transparent) 0px,'
-      + 'color-mix(in srgb,var(--dsw-alias-bg-base) 92%,transparent) 36px,var(--dsw-alias-bg-base) 76px)}',
+    // Keep composer seat transparent — no dark bottom slab covering the composer or below it
+    '[data-conversation-region="chat"] [data-composer-seat][data-conversation-region="composer"]{background:transparent!important}',
   ]
 
   if (isStrong && material.dot[scheme] > 0) {

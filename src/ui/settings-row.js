@@ -84,11 +84,6 @@ export function createSettingsRow(React) {
           h('div', { className: 'opd-settings-title' }, t('title')),
           h('div', { className: 'opd-settings-desc' }, t('desc')),
         ),
-        h('button', {
-          type: 'button',
-          className: 'opd-open-dock-btn',
-          onClick: () => controller.setDockOpen(true),
-        }, `${t('openDock')} (Alt+Shift+P)`),
       ),
       h('div', { className: 'opd-settings-swatches' },
         items.map(item => h('button', {

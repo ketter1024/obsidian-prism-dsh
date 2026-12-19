@@ -557,9 +557,9 @@ export const SQUIRCLE_CSS = `
 `
 
 export const AMBIENT_CSS = [
-  'html[data-opd-ambient="0"] :is(.opd-hero-glow,.opd-hero-canvas,.opd-rim-frame,.opd-conv-aura){opacity:0!important;visibility:hidden!important}',
-  'html[data-opd-ambient="35"] :is(.opd-hero-glow,.opd-hero-canvas,.opd-rim-frame,.opd-conv-aura){opacity:.38}',
-  'html[data-opd-ambient="70"] :is(.opd-hero-glow,.opd-hero-canvas,.opd-rim-frame,.opd-conv-aura){opacity:.72}',
-  'html[data-opd-ambient="100"] :is(.opd-hero-glow,.opd-hero-canvas,.opd-rim-frame,.opd-conv-aura){opacity:1}',
-  '@media (prefers-reduced-transparency:reduce){html[data-opd-ambient] :is(.opd-hero-glow,.opd-hero-canvas,.opd-rim-frame,.opd-conv-aura){opacity:.72}}',
+  'html[data-opd-ambient="0"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:0!important;visibility:hidden!important}',
+  'html[data-opd-ambient="35"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:.38}',
+  'html[data-opd-ambient="70"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:.72}',
+  'html[data-opd-ambient="100"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:1}',
+  '@media (prefers-reduced-transparency:reduce){html[data-opd-ambient] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:.72}}',
 ].join('')

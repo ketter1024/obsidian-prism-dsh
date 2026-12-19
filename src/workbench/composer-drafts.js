@@ -8,6 +8,7 @@ const MAX_DRAFTS = 30
 
 export function createDraftStore(storage) {
   const getSt = () => storage ?? (typeof localStorage !== 'undefined' ? localStorage : null)
+  let lastAt = 0
 
   function readAll() {
     try {
@@ -42,7 +43,11 @@ export function createDraftStore(storage) {
       const map = readAll()
       const clean = String(text || '')
       if (!clean.trim()) delete map[sessionKey]
-      else map[sessionKey] = { text: clean, at: Date.now() }
+      else {
+        const at = Math.max(Date.now(), lastAt + 1)
+        lastAt = at
+        map[sessionKey] = { text: clean, at }
+      }
       writeAll(map)
     },
     remove(sessionKey) {

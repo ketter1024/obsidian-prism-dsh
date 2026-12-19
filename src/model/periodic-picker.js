@@ -1,7 +1,79 @@
-import { emitOpdEvent } from '../core/bus.js'
+import { emitOpdEvent, onOpdEvent } from '../core/bus.js'
+
+const OFF_HIDDEN_PROVIDERS = new Set(['deepseek-account', 'deepseek-official'])
+const EFFORT_MEM_KEY = 'obsidian-prism-dsh:effort-memory'
+
+let latestKnownSessionId = undefined
+
+export function setPeriodicSessionId(sessionId) {
+  if (sessionId !== undefined) latestKnownSessionId = sessionId
+}
+
+function resolveDshDirectory(ctx, explicitSessionId) {
+  const service = ctx?.get?.('modelDirectories')
+  if (!service || typeof service.directoryFor !== 'function') return { directory: null, sessionId: null }
+
+  const domChat = typeof document !== 'undefined'
+    ? document.querySelector('[data-conversation-region="chat"]:not([data-conversation-variant="embedded"])')
+      || document.querySelector('[data-conversation-region="chat"]')
+    : null
+  const domSession = domChat?.getAttribute?.('data-conversation-session')
+
+  const candidates = []
+  const push = (v) => {
+    if (v !== undefined && !candidates.includes(v)) candidates.push(v)
+  }
+  push(explicitSessionId)
+  if (domSession) push(domSession)
+  push(latestKnownSessionId)
+  push(null)
+  push('')
+
+  let fallback = null
+  for (const sid of candidates) {
+    try {
+      const dir = service.directoryFor(sid)
+      if (!dir?.store) continue
+      const snap = dir.store.getSnapshot?.()
+      if (snap?.groups?.length > 0 || snap?.current) {
+        return { directory: dir, sessionId: sid }
+      }
+      if (!fallback) fallback = { directory: dir, sessionId: sid }
+    } catch {
+      /* try next candidate */
+    }
+  }
+  return fallback || { directory: null, sessionId: null }
+}
+
+function readEffortMemory(provider, modelId) {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(EFFORT_MEM_KEY) : null
+    const mem = raw ? JSON.parse(raw) : null
+    return mem && typeof mem === 'object' ? mem[`${provider}/${modelId}`] : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function writeEffortMemory(provider, modelId, effortId) {
+  try {
+    if (typeof localStorage === 'undefined') return
+    const raw = localStorage.getItem(EFFORT_MEM_KEY)
+    const mem = raw ? JSON.parse(raw) : {}
+    if (effortId !== undefined && effortId !== null && effortId !== '') {
+      mem[`${provider}/${modelId}`] = effortId
+    } else {
+      delete mem[`${provider}/${modelId}`]
+    }
+    localStorage.setItem(EFFORT_MEM_KEY, JSON.stringify(mem))
+  } catch {
+    /* ignore storage errors */
+  }
+}
 
 /**
- * Pure-DOM 2D Flat Periodic Table Model Picker (Ch8).
+ * Pure-DOM 2D Flat Periodic Table Model Picker (Ch8) — adapted for DSH modelDirectories.
  * Zero resident WebGL2 / AudioContext / rAF overhead.
  */
 
@@ -9,14 +81,17 @@ export const MODEL_FAMILIES = [
   { key: 'deepseek', symbol: 'Ds', color: '#3186FF', group: 1, match: /deepseek|ds[-_]?v/i },
   { key: 'claude', symbol: 'Cl', color: '#D97757', group: 2, match: /claude|anthropic|sonnet|opus|haiku/i },
   { key: 'openai', symbol: 'Gp', color: '#10A37F', group: 3, match: /gpt|openai|codex|\bo[134](?:[-_]|$)/i },
-  { key: 'gemini', symbol: 'Ge', color: '#8B5CF6', group: 4, match: /gemini|google|bard/i },
+  { key: 'gemini', symbol: 'Ge', color: '#8B5CF6', group: 4, match: /gemini|google|bard|gemma/i },
   { key: 'glm', symbol: 'Gl', color: '#06B6D4', group: 5, match: /\bglm|chatglm|zhipu/i },
   { key: 'kimi', symbol: 'Km', color: '#EC4899', group: 6, match: /kimi|moonshot/i },
   { key: 'hunyuan', symbol: 'Hy', color: '#3B82F6', group: 7, match: /hunyuan|\bhy\d/i },
-  { key: 'minimax', symbol: 'Mm', color: '#F59E0B', group: 8, match: /minimax/i },
+  { key: 'minimax', symbol: 'Mm', color: '#F59E0B', group: 8, match: /minimax|abab/i },
   { key: 'step', symbol: 'St', color: '#6366F1', group: 9, match: /\bstep[-_\d]|stepfun/i },
   { key: 'qwen', symbol: 'Qw', color: '#7C3AED', group: 10, match: /qwen|qwq|tongyi/i },
-  { key: 'other', symbol: 'Mx', color: '#94A3B8', group: 11, match: /.*/ },
+  { key: 'doubao', symbol: 'Db', color: '#0EA5E9', group: 11, match: /doubao|seed|volc|ark/i },
+  { key: 'grok', symbol: 'Gk', color: '#E2E8F0', group: 12, match: /grok|xai/i },
+  { key: 'mimo', symbol: 'Mi', color: '#FB7185', group: 13, match: /mimo|xiaomi/i },
+  { key: 'other', symbol: 'Mx', color: '#94A3B8', group: 14, match: /.*/ },
 ]
 
 export function classifyModelFamily(model, providerId) {
@@ -247,15 +322,21 @@ const PERIODIC_CSS = `
 
 export function createPeriodicTrigger(React) {
   const h = React.createElement
-  return function PeriodicTrigger({ controller, t }) {
+  return function PeriodicTrigger({ controller, sessionId, t }) {
     const enabled = React.useSyncExternalStore(controller.subscribe, () => controller.get().periodicPickerEnabled)
+    React.useEffect(() => {
+      if (sessionId !== undefined) setPeriodicSessionId(sessionId)
+    }, [sessionId])
     if (!enabled) return null
     return h('button', {
       type: 'button',
       className: 'opd-periodic-trigger',
       title: `${t('periodic.title')} (Alt+M)`,
       'aria-label': t('periodic.open'),
-      onClick: () => controller.setPeriodicOpen(true),
+      onClick: () => {
+        if (sessionId !== undefined) setPeriodicSessionId(sessionId)
+        controller.setPeriodicOpen(true)
+      },
     },
       h('svg', { width: 15, height: 15, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.35, 'aria-hidden': true },
         h('rect', { x: 1.5, y: 2, width: 3.5, height: 3.5, rx: 0.7 }),
@@ -281,9 +362,17 @@ export function createPeriodicPickerModal(React) {
     const [providerFilter, setProviderFilter] = React.useState('all')
     const [selectedIdx, setSelectedIdx] = React.useState(0)
     const [chosenEffort, setChosenEffort] = React.useState(null)
-    const [snap, setSnap] = React.useState({ current: null, groups: [] })
+    const [snap, setSnap] = React.useState({ current: null, groups: [], loading: false, pending: null })
+    const [selectError, setSelectError] = React.useState('')
     const dirRef = React.useRef(null)
+    const sessionRef = React.useRef(null)
     const searchRef = React.useRef(null)
+
+    React.useEffect(() => {
+      return onOpdEvent('pet-session', (payload) => {
+        if (payload?.sessionId !== undefined) setPeriodicSessionId(payload.sessionId)
+      })
+    }, [])
 
     React.useEffect(() => {
       const onKey = (event) => {
@@ -298,25 +387,26 @@ export function createPeriodicPickerModal(React) {
 
     React.useEffect(() => {
       if (!open) return undefined
-      let directory = null
-      try {
-        const activeSessionId = ctx.get?.('sessions')?.getActiveSessionId?.() ?? ctx.get?.('uiSession')?.getActiveId?.() ?? ''
-        directory = ctx.get?.('modelDirectories')?.directoryFor?.(activeSessionId)
-          || ctx.get?.('modelDirectories')?.directoryFor?.('')
-      } catch {
-        directory = null
-      }
+      setSelectError('')
+      setChosenEffort(null)
+      const { directory, sessionId } = resolveDshDirectory(ctx, undefined)
       dirRef.current = directory
+      sessionRef.current = sessionId
       if (!directory?.store) {
-        setSnap({ current: null, groups: [] })
+        setSnap({ current: null, groups: [], loading: false, pending: null })
         return undefined
       }
       const update = () => {
         try {
           const s = directory.store.getSnapshot()
-          setSnap({ current: s?.current || null, groups: Array.isArray(s?.groups) ? s.groups : [] })
+          setSnap({
+            current: s?.current || null,
+            groups: Array.isArray(s?.groups) ? s.groups : [],
+            loading: Boolean(s?.loading),
+            pending: s?.pending ?? null,
+          })
         } catch {
-          setSnap({ current: null, groups: [] })
+          setSnap({ current: null, groups: [], loading: false, pending: null })
         }
       }
       update()
@@ -360,19 +450,37 @@ export function createPeriodicPickerModal(React) {
 
     const safeIdx = Math.max(0, Math.min(filtered.length - 1, selectedIdx))
     const focused = filtered[safeIdx] || null
-    const efforts = focused?.model?.reasoning?.efforts || []
+    const rawEfforts = focused?.model?.reasoning?.efforts || []
+    const hidesOff = focused?.provider !== undefined && OFF_HIDDEN_PROVIDERS.has(focused.provider)
+    const filteredEfforts = hidesOff
+      ? rawEfforts.filter(e => e.id !== 'off' || e.id === focused?.model?.reasoning?.defaultEffort)
+      : rawEfforts
+    const efforts = filteredEfforts.length > 0 && focused?.model?.reasoning?.defaultEffort === undefined
+      ? [{ id: undefined, name: t('effort.default') }, ...filteredEfforts]
+      : filteredEfforts
 
     const selectElement = async (el, effortOverride) => {
-      if (!el || !dirRef.current?.select) return
+      if (!el || !dirRef.current?.select || snap.pending !== null) return
+      setSelectError('')
       const payload = { provider: el.provider, model: el.model.id }
-      const effort = effortOverride !== undefined ? effortOverride : (chosenEffort ?? el.model.reasoning?.defaultEffort)
+      const rawModelEfforts = el.model.reasoning?.efforts || []
+      const remembered = readEffortMemory(el.provider, el.model.id)
+      const validRemembered = remembered && rawModelEfforts.some(e => e.id === remembered) ? remembered : undefined
+      const effort = effortOverride !== undefined
+        ? effortOverride
+        : (chosenEffort !== null ? chosenEffort : (validRemembered ?? el.model.reasoning?.defaultEffort))
       if (effort !== undefined && effort !== null && effort !== '') payload.reasoningEffort = effort
       try {
-        await dirRef.current.select(payload)
-        emitOpdEvent('model-shift', { provider: el.provider, model: el.model.id })
+        const result = await dirRef.current.select(payload)
+        if (result && result.ok === false) {
+          setSelectError(result.error?.message || t('effort.error'))
+          return
+        }
+        writeEffortMemory(el.provider, el.model.id, payload.reasoningEffort)
+        emitOpdEvent('model-shift', { provider: el.provider, model: el.model.id, sessionId: sessionRef.current })
         controller.setPeriodicOpen(false)
-      } catch {
-        /* leave open if select fails */
+      } catch (err) {
+        setSelectError(err?.message || t('effort.error'))
       }
     }
 
@@ -443,7 +551,7 @@ export function createPeriodicPickerModal(React) {
         ),
         h('div', { className: 'opd-periodic-grid' },
           filtered.length === 0
-            ? h('div', { style: { gridColumn: '1 / -1', textAlign: 'center', padding: '32px', color: 'var(--dsw-alias-label-tertiary)' } }, t('dock.noMatch'))
+            ? h('div', { style: { gridColumn: '1 / -1', textAlign: 'center', padding: '32px', color: 'var(--dsw-alias-label-tertiary)' } }, snap.loading ? 'Loading…' : t('dock.noMatch'))
             : filtered.map((el, idx) => {
               const isActive = snap.current?.provider === el.provider && snap.current?.model === el.model.id
               const ctxText = formatContextWindow(el.model.contextWindow)
@@ -472,6 +580,7 @@ export function createPeriodicPickerModal(React) {
               )
             }),
         ),
+        selectError && h('div', { style: { fontSize: '11.5px', color: 'var(--dsw-alias-state-error-primary, #f0616a)', padding: '2px 2px 0' } }, selectError),
         focused && h('div', { className: 'opd-periodic-footer' },
           h('div', null,
             h('strong', { style: { color: focused.family.color, marginRight: '8px' } }, `${focused.family.symbol} · ${focused.model.name || focused.model.id}`),
@@ -479,10 +588,11 @@ export function createPeriodicPickerModal(React) {
           ),
           efforts.length > 0 && h('div', { className: 'opd-periodic-efforts' },
             efforts.map(eff => h('button', {
-              key: eff.id,
+              key: eff.id === undefined ? 'default' : eff.id,
               type: 'button',
               className: 'opd-periodic-effort-btn',
-              'aria-pressed': (chosenEffort ?? (snap.current?.model === focused.model.id ? snap.current?.reasoningEffort : focused.model.reasoning?.defaultEffort)) === eff.id,
+              disabled: snap.pending !== null,
+              'aria-pressed': (chosenEffort !== null ? chosenEffort : (snap.current?.provider === focused.provider && snap.current?.model === focused.model.id ? snap.current?.reasoningEffort : focused.model.reasoning?.defaultEffort)) === eff.id,
               onClick: () => { setChosenEffort(eff.id); void selectElement(focused, eff.id) },
             }, eff.name || eff.id)),
           ),

@@ -3,7 +3,10 @@ import { GLASS_LEVELS, clearGlassStyle, glassTokens, syncGlassStyle } from '../o
 import { onOpdEvent } from './bus.js'
 
 export const AUTO_PAIR_MODES = ['off', 'cool', 'warm']
-export const PET_ROSTERS = ['quad', 'crab', 'quad-minis']
+export const PET_ROSTERS = ['quad-minis', 'quad', 'minis', 'crab']
+export const CONV_RIPPLE_LEVELS = ['off', 'subtle', 'medium', 'full']
+export const DARK_AURA_LEVELS = ['subtle', 'balanced', 'vivid']
+export const TARGET_FPS_OPTIONS = ['auto', '30', '60', '120']
 export const MOTION_TIERS = ['off', 'subtle', 'standard', 'ultra']
 export const VIAL_MODES = ['off', 'coexist', 'replace']
 export const BUBBLE_STYLES = ['classic', 'prism', 'aura']
@@ -17,21 +20,28 @@ export const HIDEABLE_MODULES = ['wallpaper', 'mascot', 'ai']
 
 export const PREF_KEY = 'obsidian-prism-dsh:prefs'
 export const LAYER_SOURCE = 'obsidian-prism-dsh/layers'
+export const PREFS_SCHEMA_VERSION = 2
 
 export const DEFAULT_PREFS = Object.freeze({
+  _v: PREFS_SCHEMA_VERSION,
   palette: 'auto',
-  autoPair: 'off',
+  autoPair: 'cool',
   accent: 'auto',
   radius: 'soft',
   glass: 'standard',
   ambient: '100',
+  darkAura: 'balanced',
+  targetFps: 'auto',
   motion: 'ultra',
   smoothCaret: true,
   streamChoreography: true,
   convAura: true,
+  convRipple: 'medium',
   userBubbleStyle: 'classic',
   facetedCards: false,
   duotoneIcons: false,
+  sidebarCompact: false,
+  composerCompact: false,
   uiFont: '',
   codeFont: 'system',
   codeFontCustom: '',
@@ -39,13 +49,14 @@ export const DEFAULT_PREFS = Object.freeze({
   terminalFont: '',
   customCss: '',
   showPet: true,
-  petRoster: 'quad',
+  petRoster: 'quad-minis',
   winterDecor: false,
   heroSweep: true,
   showHeatmap: true,
   heatmapCollapsed: false,
   periodicPickerEnabled: true,
-  vialMode: 'coexist',
+  effortSlider: true,
+  vialMode: 'replace',
   codeFold: true,
   turnOutline: true,
   composerDrafts: false,
@@ -87,19 +98,25 @@ export function sanitizePrefs(raw) {
     : []
 
   return {
+    _v: PREFS_SCHEMA_VERSION,
     palette: paletteValid ? src.palette : DEFAULT_PREFS.palette,
     autoPair: AUTO_PAIR_MODES.includes(src.autoPair) ? src.autoPair : DEFAULT_PREFS.autoPair,
     accent: accentValid ? src.accent : DEFAULT_PREFS.accent,
     radius: radiusValid ? src.radius : DEFAULT_PREFS.radius,
     glass: GLASS_LEVELS.includes(src.glass) ? src.glass : DEFAULT_PREFS.glass,
     ambient: AMBIENT_IDS.includes(src.ambient) ? src.ambient : DEFAULT_PREFS.ambient,
+    darkAura: DARK_AURA_LEVELS.includes(src.darkAura) ? src.darkAura : DEFAULT_PREFS.darkAura,
+    targetFps: TARGET_FPS_OPTIONS.includes(String(src.targetFps)) ? String(src.targetFps) : DEFAULT_PREFS.targetFps,
     motion: MOTION_TIERS.includes(src.motion) ? src.motion : DEFAULT_PREFS.motion,
     smoothCaret: typeof src.smoothCaret === 'boolean' ? src.smoothCaret : DEFAULT_PREFS.smoothCaret,
     streamChoreography: typeof src.streamChoreography === 'boolean' ? src.streamChoreography : DEFAULT_PREFS.streamChoreography,
     convAura: typeof src.convAura === 'boolean' ? src.convAura : DEFAULT_PREFS.convAura,
+    convRipple: CONV_RIPPLE_LEVELS.includes(src.convRipple) ? src.convRipple : DEFAULT_PREFS.convRipple,
     userBubbleStyle: BUBBLE_STYLES.includes(src.userBubbleStyle) ? src.userBubbleStyle : DEFAULT_PREFS.userBubbleStyle,
     facetedCards: typeof src.facetedCards === 'boolean' ? src.facetedCards : DEFAULT_PREFS.facetedCards,
     duotoneIcons: typeof src.duotoneIcons === 'boolean' ? src.duotoneIcons : DEFAULT_PREFS.duotoneIcons,
+    sidebarCompact: typeof src.sidebarCompact === 'boolean' ? src.sidebarCompact : DEFAULT_PREFS.sidebarCompact,
+    composerCompact: typeof src.composerCompact === 'boolean' ? src.composerCompact : DEFAULT_PREFS.composerCompact,
     uiFont: typeof src.uiFont === 'string' ? src.uiFont.slice(0, 160) : '',
     codeFont: CODE_FONTS.includes(src.codeFont) ? src.codeFont : DEFAULT_PREFS.codeFont,
     codeFontCustom: typeof src.codeFontCustom === 'string' ? src.codeFontCustom.slice(0, 160) : '',
@@ -113,6 +130,7 @@ export function sanitizePrefs(raw) {
     showHeatmap: typeof src.showHeatmap === 'boolean' ? src.showHeatmap : DEFAULT_PREFS.showHeatmap,
     heatmapCollapsed: typeof src.heatmapCollapsed === 'boolean' ? src.heatmapCollapsed : DEFAULT_PREFS.heatmapCollapsed,
     periodicPickerEnabled: typeof src.periodicPickerEnabled === 'boolean' ? src.periodicPickerEnabled : DEFAULT_PREFS.periodicPickerEnabled,
+    effortSlider: typeof src.effortSlider === 'boolean' ? src.effortSlider : DEFAULT_PREFS.effortSlider,
     vialMode: VIAL_MODES.includes(src.vialMode) ? src.vialMode : DEFAULT_PREFS.vialMode,
     codeFold: typeof src.codeFold === 'boolean' ? src.codeFold : DEFAULT_PREFS.codeFold,
     turnOutline: typeof src.turnOutline === 'boolean' ? src.turnOutline : DEFAULT_PREFS.turnOutline,
@@ -147,10 +165,30 @@ export function exportSanitizedPrefs(prefs) {
   return JSON.stringify({ _schema: 'obsidian-prism-dsh/prefs-v1', ...clean }, null, 2)
 }
 
+function migratePrefs(parsed) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+  const out = { ...parsed }
+  const ver = Number(out._v || 1)
+  if (ver < 2) {
+    // Upgrade v1.0.0 defaults that caused duplicate context %, missing mini pets, and inactive optical theme.
+    if (out.vialMode === 'coexist') out.vialMode = 'replace'
+    if (out.petRoster === 'quad') out.petRoster = 'quad-minis'
+    if (out.palette === 'auto' && out.autoPair === 'off') out.autoPair = 'cool'
+    if (!out.convRipple) out.convRipple = 'medium'
+    out._v = PREFS_SCHEMA_VERSION
+  }
+  return out
+}
+
 function loadPrefs() {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(PREF_KEY) : null
-    return sanitizePrefs(raw ? JSON.parse(raw) : null)
+    if (!raw) return sanitizePrefs(null)
+    const parsed = JSON.parse(raw)
+    const migrated = migratePrefs(parsed)
+    const clean = sanitizePrefs(migrated)
+    if (parsed && Number(parsed._v || 1) < PREFS_SCHEMA_VERSION) savePrefs(clean)
+    return clean
   } catch {
     return sanitizePrefs(null)
   }

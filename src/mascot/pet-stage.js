@@ -101,7 +101,9 @@ const STAGE_CSS = `
   width: 40px;
   height: 32px;
   image-rendering: pixelated;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
   transition: transform .1s linear;
 }
 .opd-mascot-stage .ag-v2-mini-crab-canvas:is(:active, [data-direct="1"]) {
@@ -463,7 +465,7 @@ export function createComposerMascotOverlay(React) {
       // 先做一次几何对齐，让 dual-mascot-rig 初始化时就能读到真实舞台宽度与左右避让宽度。
       const initialLayout = alignToCard()
       const rig = mascotRig.mountDualMascotStage(hostEl, {
-        mascot: initialRef.current.roster || 'quad',
+        mascot: initialRef.current.roster || 'quad-minis',
         camp: initialRef.current.camp || 'deepseek',
         streaming: false,
         hasError: false,
@@ -585,7 +587,7 @@ export function createComposerMascotOverlay(React) {
       const rig = rigRef.current
       if (!rig) return
       rig.setState({
-        mascot: roster || 'quad',
+        mascot: roster || 'quad-minis',
         camp: camp || 'deepseek',
         streaming: isRunning,
         streamTier,
@@ -609,7 +611,7 @@ export function createComposerMascotOverlay(React) {
     }, [winterDecor])
 
     React.useEffect(() => {
-      if (roster === 'quad-minis') recordBondInteraction('mini_crabs', 'whale')
+      if (roster === 'quad-minis' || roster === 'minis') recordBondInteraction('mini_crabs', 'whale')
     }, [roster])
 
     React.useEffect(() => {

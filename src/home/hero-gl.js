@@ -25,7 +25,17 @@ const IDLE_PAUSE_MS = 20_000
 const CW = rippleCore.RIPPLE.cellWidth
 const CH = rippleCore.RIPPLE.cellHeight
 
+const CONV_PRESETS = {
+  subtle: { alphaScale: 0.6, nebulaLiftScale: 0.4, auraLiftScale: 0.45, auraStrength: 0.55, radius: 196, prismScale: 0.62, speedMin: 260, carryStep: 56 },
+  medium: { alphaScale: 0.85, nebulaLiftScale: 0.75, auraLiftScale: 0.75, auraStrength: 0.82, radius: 215, prismScale: 0.85, speedMin: 220, carryStep: 44 },
+  full: { alphaScale: 1, nebulaLiftScale: 1, auraLiftScale: 1, auraStrength: 1, radius: 230, prismScale: 1, speedMin: 180, carryStep: 36 },
+}
+
+const EXCLUDE_POINTER_SELECTOR = 'aside,[role="menu"],[role="listbox"],[role="dialog"],.opd-dock-shell,.opd-periodic-modal'
+const PRESS_INTERACTIVE_SELECTOR = 'button,a,input,textarea,select,label,[contenteditable],[role="button"],[role="checkbox"],[role="switch"],[role="tab"],[role="combobox"],[role="dialog"],[role="menu"],[role="listbox"],[data-composer-card],[data-opd-heatmap],.ag-v2-mascot-actor,.ag-v2-mini-crab-canvas,.opd-pet-overlay'
+
 const STAGE_CSS = [
+  '[data-conversation-region="chat"]{position:relative;isolation:isolate}',
   '.opd-hero-bg{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}',
   '.opd-hero-glow{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:0}',
   '.opd-hero-canvas{position:relative;display:block;pointer-events:none;z-index:1}',
@@ -95,6 +105,7 @@ function attachHeroRipple(stage, initialOptions) {
   const bgHost = doc.createElement('div')
   bgHost.className = 'opd-hero-bg'
   bgHost.setAttribute('aria-hidden', 'true')
+  bgHost.setAttribute('data-ripple-mode', initialOptions.mode || 'home')
 
   const glowCanvas = doc.createElement('canvas')
   glowCanvas.className = 'opd-hero-glow'
@@ -111,10 +122,25 @@ function attachHeroRipple(stage, initialOptions) {
   let disposed = false
   let visible = true
   let winBlurred = false
+  let mode = initialOptions.mode || 'home'
+  let convLevel = initialOptions.convLevel || 'medium'
+  let darkAura = initialOptions.darkAura || 'balanced'
+  let targetFps = initialOptions.targetFps || 'auto'
   let paletteId = initialOptions.palette
   let accentId = initialOptions.accent
   let scheme = initialOptions.scheme
   let tokens = resolveRippleTokens(paletteId, accentId, scheme)
+
+  const darkAuraScale = () => (tokens.dark ? ({ subtle: 0.72, balanced: 1, vivid: 1.24 }[darkAura] || 1) : 1)
+  const targetMinGapMs = () => {
+    const n = Number(targetFps)
+    return Number.isFinite(n) && n > 0 ? Math.max(4, Math.floor(1000 / n)) : 0
+  }
+
+  function syncModeDisplay() {
+    glowCanvas.style.display = mode === 'home' ? '' : 'none'
+  }
+  syncModeDisplay()
 
   let width = 0
   let height = 0
@@ -286,26 +312,31 @@ function attachHeroRipple(stage, initialOptions) {
   }
 
   function buildFieldPalette(now) {
+    const isConv = mode === 'conv'
+    const cp = isConv ? (CONV_PRESETS[convLevel] || CONV_PRESETS.medium) : null
     const active = auraState.active && auraState.f > 0.005 && !isReducedMotion()
     auraPayload.x = active ? auraState.x : 0
     auraPayload.y = active ? auraState.y : 0
-    auraPayload.radius = 230
-    auraPayload.strength = active ? auraState.f : 0
+    auraPayload.radius = cp ? cp.radius : 230
+    auraPayload.strength = active ? auraState.f * (cp ? cp.auraStrength : 1) : 0
     auraPayload.active = active
 
+    const da = darkAuraScale()
     return {
       ink: tokens.ink,
       wave: tokens.wave,
       dark: tokens.dark,
       fontFamily: tokens.fontFamily,
       spectrum: tokens.spectrum,
+      conv: isConv,
+      da,
       ambientIntensity: 1,
-      prismStrength: tokens.spectrum === 'mono' ? 0.55 : 1,
+      prismStrength: (tokens.spectrum === 'mono' ? 0.55 : 1) * (cp ? cp.prismScale : 1) * da,
       aura: auraPayload,
-      auraPhase: now * 0.0006,
-      alphaScale: 1,
-      nebulaLiftScale: 1,
-      auraLiftScale: 1,
+      auraPhase: now * (isConv ? 0.00052 : 0.0006),
+      alphaScale: cp ? cp.alphaScale : 1,
+      nebulaLiftScale: cp ? cp.nebulaLiftScale : 1,
+      auraLiftScale: cp ? cp.auraLiftScale : 1,
     }
   }
 
@@ -366,14 +397,16 @@ function attachHeroRipple(stage, initialOptions) {
     }
 
     const pal = buildFieldPalette(animTime)
-    glow?.draw?.(animTime, {
-      dark: pal.dark,
-      still,
-      strength: inTide ? horizonState.strength : 1,
-      reach: horizonState.reach,
-      ambientIntensity: 1,
-      spectrum: tokens.spectrum,
-    })
+    if (mode === 'home') {
+      glow?.draw?.(animTime, {
+        dark: pal.dark,
+        still,
+        strength: inTide ? horizonState.strength : 1,
+        reach: horizonState.reach,
+        ambientIntensity: 1,
+        spectrum: tokens.spectrum,
+      })
+    }
     field?.draw?.(animTime, pal, still)
 
     lastDrawNow = now
@@ -406,7 +439,8 @@ function attachHeroRipple(stage, initialOptions) {
       return
     }
 
-    const minGap = interactive ? 0 : AMBIENT_GAP_MS
+    const capGap = targetMinGapMs()
+    const minGap = interactive ? capGap : Math.max(AMBIENT_GAP_MS, capGap)
     if (!forceDraw && minGap > 0 && lastDrawNow > 0 && now - lastDrawNow < minGap) {
       rafId = win.requestAnimationFrame(tick)
       return
@@ -503,15 +537,18 @@ function attachHeroRipple(stage, initialOptions) {
     }
 
     // 速度门控流体尾迹（skimmer）：复现鼠标划过激发棱镜色散波纹尾流
+    const cp = mode === 'conv' ? (CONV_PRESETS[convLevel] || CONV_PRESETS.medium) : null
+    const minSpd = cp ? cp.speedMin : 190
+    const stepDist = cp ? cp.carryStep : 38
     if (lastPtrX !== null && lastPtrY !== null) {
       const dist = Math.hypot(x - lastPtrX, y - lastPtrY)
       const dtSec = Math.max(0.004, (now - lastMoveAt) / 1000)
       const spd = dist / dtSec
-      if (spd >= 220) {
+      if (spd >= minSpd) {
         moveCarry += dist
-        if (moveCarry >= 42) {
-          moveCarry = Math.min(20, moveCarry - 42)
-          const speedNorm = clamp((spd - 220) / 1800, 0.05, 1)
+        if (moveCarry >= stepDist) {
+          moveCarry = Math.min(20, moveCarry - stepDist)
+          const speedNorm = clamp((spd - minSpd) / 1600, 0.08, 1)
           waves.skimmer(Math.floor(x / CW), Math.floor(y / CH), speedNorm)
         }
       } else {
@@ -619,10 +656,37 @@ function attachHeroRipple(stage, initialOptions) {
     onVisibilityChange()
   })
 
+  const onWinPointerMove = (event) => {
+    if (disposed || doc.hidden || winBlurred) return
+    const target = event.target
+    if (target instanceof Element && target.closest(EXCLUDE_POINTER_SELECTOR)) {
+      onPointerLeave()
+      return
+    }
+    onPointerMove(event.clientX, event.clientY)
+  }
+
+  const onWinPointerDown = (event) => {
+    if (disposed || doc.hidden || winBlurred) return
+    if (event.button !== 0) {
+      onInteraction()
+      return
+    }
+    const target = event.target
+    if (target instanceof Element && (target.closest(EXCLUDE_POINTER_SELECTOR) || target.closest(PRESS_INTERACTIVE_SELECTOR))) {
+      onInteraction()
+      return
+    }
+    onPointerDown(event.clientX, event.clientY)
+  }
+
   resizeObserver.observe(bgHost)
   visibilityObserver.observe(bgHost)
   doc.addEventListener('visibilitychange', onVisibilityChange)
   doc.addEventListener('keydown', onKeyDown, { passive: true })
+  win.addEventListener('pointermove', onWinPointerMove, { passive: true, capture: true })
+  win.addEventListener('pointerdown', onWinPointerDown, { passive: true, capture: true })
+  doc.documentElement?.addEventListener('pointerleave', onPointerLeave)
   win.addEventListener('blur', onBlur)
   win.addEventListener('focus', onFocus)
   reducedMotionQuery?.addEventListener?.('change', onMotionChange)
@@ -646,11 +710,30 @@ function attachHeroRipple(stage, initialOptions) {
     onPointerDown,
     onInteraction,
     refreshCalmZones: updateCalmZones,
+    updateMode(nextMode, nextConvLevel, nextDarkAura, nextTargetFps) {
+      const m = nextMode || 'home'
+      const lv = nextConvLevel || 'medium'
+      const da = nextDarkAura || 'balanced'
+      const fps = nextTargetFps || 'auto'
+      if (m === mode && lv === convLevel && da === darkAura && fps === targetFps) return
+      mode = m
+      convLevel = lv
+      darkAura = da
+      targetFps = fps
+      bgHost.setAttribute('data-ripple-mode', mode)
+      syncModeDisplay()
+      glow?.invalidate?.()
+      field?.invalidate?.()
+      forceDraw = true
+      if (canRun()) wake(true)
+      else if (rafId === 0) drawOneFrame(performance.now(), isReducedMotion())
+    },
     updateTheme(nextPalette, nextAccent, nextScheme, replay) {
       paletteId = nextPalette
       accentId = nextAccent
       scheme = nextScheme
       tokens = resolveRippleTokens(paletteId, accentId, scheme)
+      syncModeDisplay()
       glow?.invalidate?.()
       field?.invalidate?.()
       forceDraw = true
@@ -673,6 +756,9 @@ function attachHeroRipple(stage, initialOptions) {
       themeObserver.disconnect()
       doc.removeEventListener('visibilitychange', onVisibilityChange)
       doc.removeEventListener('keydown', onKeyDown)
+      win.removeEventListener('pointermove', onWinPointerMove, true)
+      win.removeEventListener('pointerdown', onWinPointerDown, true)
+      doc.documentElement?.removeEventListener('pointerleave', onPointerLeave)
       win.removeEventListener('blur', onBlur)
       win.removeEventListener('focus', onFocus)
       reducedMotionQuery?.removeEventListener?.('change', onMotionChange)
@@ -692,7 +778,7 @@ function attachHeroRipple(stage, initialOptions) {
 export function createHeroSweep(React) {
   const h = React.createElement
 
-  return function HeroSweepCanvas({ palette, accent, scheme, glass, handleRef }) {
+  return function HeroSweepCanvas({ palette, accent, scheme, glass, mode = 'home', convLevel = 'medium', darkAura = 'balanced', targetFps = 'auto', handleRef }) {
     const stageRef = React.useRef(null)
     const engineRef = React.useRef(null)
     const prevKeyRef = React.useRef(`${palette}:${accent}:${scheme}`)
@@ -700,7 +786,7 @@ export function createHeroSweep(React) {
     React.useEffect(() => {
       const stage = stageRef.current
       if (!stage) return
-      const engine = attachHeroRipple(stage, { palette, accent, scheme })
+      const engine = attachHeroRipple(stage, { palette, accent, scheme, mode, convLevel, darkAura, targetFps })
       engineRef.current = engine
       if (handleRef) handleRef.current = engine
       return () => {
@@ -709,6 +795,10 @@ export function createHeroSweep(React) {
         engine.dispose()
       }
     }, [])
+
+    React.useEffect(() => {
+      engineRef.current?.updateMode?.(mode, convLevel, darkAura, targetFps)
+    }, [mode, convLevel, darkAura, targetFps])
 
     React.useEffect(() => {
       const engine = engineRef.current

@@ -8,7 +8,7 @@ import { bindStreamChoreography, createConvAura } from './motion/stream-choreogr
 import { CRYSTAL_CSS, createCrystalModelLabel } from './model/crystal.js'
 import { createEffortSlider } from './model/reasoning.js'
 import { createPeriodicPickerModal, createPeriodicTrigger } from './model/periodic-picker.js'
-import { createContextVial } from './model/vial.js'
+import { VIAL_CSS, bindInlineComposerDock, createContextVial } from './model/vial.js'
 import { createWallpaperStage } from './wallpaper/wallpaper-stage.js'
 import { createHeroSweep } from './home/hero-gl.js'
 import { createHeroHeatmap } from './home/studio-panel.js'
@@ -16,10 +16,10 @@ import { createStudioExtras } from './home/studio-extras.js'
 import { createComposerMascotOverlay, createPetSessionBridge } from './mascot/pet-stage.js'
 import { bindWorkbenchEnhancer } from './workbench/enhancer.js'
 import { bindComposerDrafts } from './workbench/composer-drafts.js'
-import { createContextGuard } from './workbench/context-guard.js'
+import { GUARD_CSS, createContextGuard } from './workbench/context-guard.js'
 import { bindThoughtTranslator } from './workbench/thought-translator.js'
 import { mountSessionManager } from './workbench/session-manager.js'
-import { createPrismDock } from './ui/prism-dock.js'
+import { createPrismSettingsPage } from './ui/prism-dock.js'
 import { createSettingsRow } from './ui/settings-row.js'
 import { COPY, createTranslator } from './core/i18n.js'
 import { createController } from './core/store.js'
@@ -34,10 +34,9 @@ const MODEL_LABEL_SLOT = 'conversation.input.model.label'
 const MODEL_OPTIONS_SLOT = 'conversation.input.model.options'
 const HERO_FRAME_SLOT = 'conversation.hero.frame'
 const SHELL_OVERLAY_SLOT = 'shell.overlay'
-const INTERACTIVE_SELECTOR = 'button,a,input,textarea,select,label,[contenteditable],[role="button"],[role="checkbox"],[role="switch"],[role="tab"],[role="combobox"],[role="dialog"],[role="menu"],[role="listbox"],[data-composer-card],[data-opd-heatmap],.ag-v2-mascot-actor,.ag-v2-mini-crab-canvas,.opd-pet-overlay'
 
 const SettingsRow = createSettingsRow(React)
-const PrismDock = createPrismDock(React)
+const PrismSettingsPage = createPrismSettingsPage(React)
 const EffortSlider = createEffortSlider(React)
 const CrystalModelLabel = createCrystalModelLabel(React)
 const PeriodicTrigger = createPeriodicTrigger(React)
@@ -55,6 +54,9 @@ const ConvAura = createConvAura(React)
 
 function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }) {
   const heroSweep = React.useSyncExternalStore(controller.subscribe, () => controller.get().heroSweep)
+  const convRipple = React.useSyncExternalStore(controller.subscribe, () => controller.get().convRipple)
+  const darkAura = React.useSyncExternalStore(controller.subscribe, () => controller.get().darkAura)
+  const targetFps = React.useSyncExternalStore(controller.subscribe, () => controller.get().targetFps)
   const showHeatmap = React.useSyncExternalStore(controller.subscribe, () => controller.get().showHeatmap)
   const heatmapCollapsed = React.useSyncExternalStore(controller.subscribe, () => controller.get().heatmapCollapsed)
   const convAura = React.useSyncExternalStore(controller.subscribe, () => controller.get().convAura)
@@ -65,43 +67,15 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
   const radius = React.useSyncExternalStore(controller.subscribe, () => controller.get().radius)
   const scheme = React.useSyncExternalStore(controller.subscribe, () => controller.getColorScheme())
   const stageHandleRef = React.useRef(null)
+  const rippleActive = !batterySaver && (hero ? heroSweep : convRipple !== 'off')
 
   React.useEffect(() => {
-    if (!hero || !heroSweep || batterySaver) return undefined
+    if (!rippleActive) return undefined
     const id = window.requestAnimationFrame?.(() => {
       stageHandleRef.current?.refreshCalmZones?.()
     })
     return () => { if (id) window.cancelAnimationFrame?.(id) }
-  }, [hero, heroSweep, showHeatmap, heatmapCollapsed, batterySaver])
-
-  const onPointerEnter = React.useCallback(event => {
-    if (!hero || !heroSweep || batterySaver) return
-    stageHandleRef.current?.onPointerEnter(event.clientX, event.clientY)
-  }, [hero, heroSweep, batterySaver])
-
-  const onPointerMove = React.useCallback(event => {
-    if (!hero || !heroSweep || batterySaver) return
-    stageHandleRef.current?.onPointerMove(event.clientX, event.clientY)
-  }, [hero, heroSweep, batterySaver])
-
-  const onPointerLeave = React.useCallback(() => {
-    if (!hero || !heroSweep || batterySaver) return
-    stageHandleRef.current?.onPointerLeave()
-  }, [hero, heroSweep, batterySaver])
-
-  const onPointerDown = React.useCallback(event => {
-    if (!hero || !heroSweep || batterySaver) return
-    if (event.button !== 0) {
-      stageHandleRef.current?.onInteraction()
-      return
-    }
-    const target = event.target
-    if (target instanceof Element && target.closest(INTERACTIVE_SELECTOR)) {
-      stageHandleRef.current?.onInteraction()
-      return
-    }
-    stageHandleRef.current?.onPointerDown(event.clientX, event.clientY)
-  }, [hero, heroSweep, batterySaver])
+  }, [hero, rippleActive, showHeatmap, heatmapCollapsed])
 
   // Keep host children in a fixed React tree slot.
   return React.createElement(
@@ -110,13 +84,19 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
       className: 'opd-hero-stage',
       'data-opd-studio': hero && showHeatmap ? '1' : undefined,
       style: { display: 'var(--opd-hero-display, contents)' },
-      onPointerEnter,
-      onPointerMove,
-      onPointerLeave,
-      onPointerDown,
     },
-    hero && heroSweep && !batterySaver
-      ? React.createElement(HeroSweep, { palette, accent, scheme, glass, handleRef: stageHandleRef })
+    rippleActive
+      ? React.createElement(HeroSweep, {
+        palette,
+        accent,
+        scheme,
+        glass,
+        mode: hero ? 'home' : 'conv',
+        convLevel: convRipple,
+        darkAura,
+        targetFps,
+        handleRef: stageHandleRef,
+      })
       : null,
     hero && showHeatmap
       ? React.createElement(HeroHeatmap, {
@@ -174,6 +154,7 @@ const plugin = {
       const enhancer = bindWorkbenchEnhancer()
       const drafts = bindComposerDrafts()
       const translator = bindThoughtTranslator()
+      const inlineDock = bindInlineComposerDock()
 
       const applyAll = () => {
         const prefs = controller.get()
@@ -202,6 +183,7 @@ const plugin = {
         enhancer.dispose()
         drafts.dispose()
         translator.dispose()
+        inlineDock.dispose()
         clearVisualAccents()
         clearCustomAssets()
       }
@@ -218,7 +200,7 @@ const plugin = {
       )
       const disposeAmbientStyle = ctx.slots.register(
         { name: SHELL_OVERLAY_SLOT, id: 'opd-ambient-style' },
-        () => React.createElement('style', { 'data-opd-ambient': '' }, AMBIENT_CSS),
+        () => React.createElement('style', { 'data-opd-ambient': '' }, `${AMBIENT_CSS}\n${VIAL_CSS}\n${GUARD_CSS}`),
       )
       const disposeWallpaper = ctx.slots.register(
         { name: SHELL_OVERLAY_SLOT, id: 'opd-wallpaper' },
@@ -227,10 +209,6 @@ const plugin = {
       const disposePeriodicModal = ctx.slots.register(
         { name: SHELL_OVERLAY_SLOT, id: 'opd-periodic-modal' },
         () => React.createElement(PeriodicPickerModal, { ctx, controller, t }),
-      )
-      const disposeDock = ctx.slots.register(
-        { name: SHELL_OVERLAY_SLOT, id: 'opd-prism-dock' },
-        () => React.createElement(PrismDock, { controller, t }),
       )
       let disposeCrystalStyle
       const syncCrystalStyle = () => {
@@ -249,7 +227,6 @@ const plugin = {
       return () => {
         unsub()
         disposeCrystalStyle?.()
-        disposeDock()
         disposePeriodicModal()
         disposeWallpaper()
         disposeAmbientStyle()
@@ -295,17 +272,33 @@ const plugin = {
     // Periodic Picker Trigger button in composer toolbar
     ctx.slots.inject(INPUT_RIGHT_SLOT, () => ctx.slots.register(
       { name: INPUT_RIGHT_SLOT, id: 'opd-periodic-trigger', order: 20, locale: LOCALE_NS },
-      () => React.createElement(PeriodicTrigger, { controller, t }),
+      props => React.createElement(PeriodicTrigger, { ...props, controller, t }),
     ))
 
     // Starfield Reasoning Effort Slider in model menu
-    ctx.slots.inject(MODEL_OPTIONS_SLOT, () => ctx.slots.register(
-      { name: MODEL_OPTIONS_SLOT, id: 'opd-effort', order: 50, locale: LOCALE_NS },
-      props => React.createElement(EffortSlider, Object.assign({}, props, {
-        ctx,
-        t: typeof props.t === 'function' ? props.t : t,
-      })),
-    ))
+    ctx.slots.inject(MODEL_OPTIONS_SLOT, () => {
+      let disposeEffort
+      const syncEffort = () => {
+        if (controller.get().effortSlider) {
+          disposeEffort ??= ctx.slots.register(
+            { name: MODEL_OPTIONS_SLOT, id: 'opd-effort', order: 50, locale: LOCALE_NS },
+            props => React.createElement(EffortSlider, Object.assign({}, props, {
+              ctx,
+              t: typeof props.t === 'function' ? props.t : t,
+            })),
+          )
+        } else {
+          disposeEffort?.()
+          disposeEffort = undefined
+        }
+      }
+      syncEffort()
+      const unsub = controller.subscribe(syncEffort)
+      return () => {
+        unsub()
+        disposeEffort?.()
+      }
+    })
 
     // Cut-crystal model pill (only while an Obsidian Prism theme is active)
     ctx.slots.inject(MODEL_LABEL_SLOT, () => {
@@ -361,10 +354,33 @@ const plugin = {
       }),
     ))
 
-    // Native Settings -> General compatibility row
+    // Native Settings -> General quick row
     ctx.slots.inject('settings.general.item', () => ctx.slots.register(
       { name: 'settings.general.item', id: 'obsidian-prism-dsh', order: 13, locale: LOCALE_NS },
       () => React.createElement(SettingsRow, { controller, t }),
+    ))
+
+    // Native Settings -> Dedicated Obsidian Prism Section (full customizable UI)
+    ctx.slots.inject('settings.section', () => ctx.slots.register(
+      {
+        name: 'settings.section',
+        id: 'obsidian-prism-dsh',
+        order: 23,
+        locale: LOCALE_NS,
+        label() { return t('title') },
+      },
+      () => React.createElement(PrismSettingsPage, { controller, t }),
+    ))
+
+    // Native Plugins -> Obsidian Prism DSH -> Config page (same full customizable UI)
+    ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register(
+      {
+        name: 'plugins.bundle.config',
+        key: 'obsidian-prism-dsh',
+        locale: LOCALE_NS,
+        label() { return t('title') },
+      },
+      () => React.createElement(PrismSettingsPage, { controller, t }),
     ))
   },
 }

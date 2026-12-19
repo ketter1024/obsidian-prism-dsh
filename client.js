@@ -546,7 +546,7 @@ var require_vial_core = __commonJS({
       } else {
         root.__agVialCore = factory(root, null);
       }
-    })(typeof globalThis !== "undefined" ? globalThis : window, function(G2, cjsSkin) {
+    })(typeof globalThis !== "undefined" ? globalThis : window, function(G, cjsSkin) {
       "use strict";
       const WAVE_NODES = 24, TUBE_X = 48, TUBE_OUT_R = 19.2, TUBE_IN_R = 17.3, LIP_Y = 18.5;
       const TOP_OUT = 18.5, TOP_IN = 20.5, RC_TOP_OUT = 14.5, RC_TOP_IN = 12.5, HEM_Y = 175;
@@ -1005,7 +1005,7 @@ outColor=clamp(vec4(sc.rgb+vC*vA*(1.-sc.a),sc.a+vA*(1.-sc.a)),0.,1.);}`;
         let ctx2d = null, manualFill = clampFillVal(options.fill ?? 0.46), useManualFill = false;
         let manualDark = options.isDark !== void 0 ? B(options.isDark) : true;
         let manualStreaming = options.streaming !== void 0 ? B(options.streaming) : false;
-        const getSkin = () => G2 && G2.__agPrismCapsuleSkin || typeof window !== "undefined" && window.__agPrismCapsuleSkin || cjsSkin;
+        const getSkin = () => G && G.__agPrismCapsuleSkin || typeof window !== "undefined" && window.__agPrismCapsuleSkin || cjsSkin;
         const getDoc = () => options.doc || canvas?.ownerDocument || (typeof document !== "undefined" ? document : null);
         const getWin = () => options.win || getDoc()?.defaultView || (typeof window !== "undefined" ? window : null);
         const readWpState = () => {
@@ -1693,7 +1693,7 @@ var require_ripple_core = __commonJS({
       if (typeof module2 === "object" && module2.exports) module2.exports = factory();
       else root.__agCsRippleCore = factory();
     })(typeof globalThis !== "undefined" ? globalThis : window, function() {
-      const M = Math;
+      const M = Math, isFin = Number.isFinite, isA = Array.isArray, clamp4 = (v, a, b) => M.max(a, M.min(b, v)), _c01 = (v) => clamp4(v, 0, 1);
       const RIPPLE = {
         fontSize: 10,
         cellWidth: 7,
@@ -1873,7 +1873,7 @@ var require_ripple_core = __commonJS({
         return out;
       }
       function clampDim(n) {
-        return n > 0 && Number.isFinite(n) ? M.floor(n) : 0;
+        return n > 0 && isFin(n) ? M.floor(n) : 0;
       }
       function createWaveField(columns, rows, random = M.random) {
         columns = clampDim(columns);
@@ -2117,22 +2117,28 @@ var require_ripple_core = __commonJS({
             actR1 = -1;
           }
         }
+        const clampCoord = (column, row) => {
+          if (columns <= 0 || rows <= 0 || !isFin(column) || !isFin(row)) return null;
+          return {
+            c: clamp4(M.floor(column), 0, columns - 1),
+            r: clamp4(M.floor(row), 0, rows - 1)
+          };
+        };
         return {
           height,
           active: () => moving,
           disturb(column, row, opts) {
-            if (columns <= 0 || rows <= 0) return;
-            if (!Number.isFinite(column) || !Number.isFinite(row)) return;
-            const c = M.max(0, M.min(columns - 1, M.floor(column)));
-            const r = M.max(0, M.min(rows - 1, M.floor(row)));
+            const pt = clampCoord(column, row);
+            if (!pt) return;
+            const { c, r } = pt;
             const o = opts && typeof opts === "object" ? opts : null;
             if (o?.wake) {
-              raiseWakeSpeeds(c, r, Number.isFinite(o.speedNorm) ? M.max(0, M.min(1, o.speedNorm)) : 0.5);
+              raiseWakeSpeeds(c, r, isFin(o.speedNorm) ? _c01(o.speedNorm) : 0.5);
             } else {
               raiseSpeeds(c, r);
             }
-            const nP = (v, fb) => Number.isFinite(v) && v > 0 ? v : fb;
-            const nZ = (v, fb) => Number.isFinite(v) ? M.max(0, v) : fb;
+            const nP = (v, fb) => isFin(v) && v > 0 ? v : fb;
+            const nZ = (v, fb) => isFin(v) ? M.max(0, v) : fb;
             const duration = nP(o?.duration, (2 + M.floor(random() * 2)) / RIPPLE.sourceFrequency);
             const radiusScale = nP(o?.radiusScale, 0.78 + random() * 0.92);
             const baseAmp = nZ(o?.amplitudeScale, 0.78 + random() * 0.72);
@@ -2154,11 +2160,10 @@ var require_ripple_core = __commonJS({
             moving = true;
           },
           skimmer(column, row, speedNorm = 0.5) {
-            if (columns <= 0 || rows <= 0) return;
-            if (!Number.isFinite(column) || !Number.isFinite(row)) return;
-            const c = M.max(0, M.min(columns - 1, M.floor(column)));
-            const r = M.max(0, M.min(rows - 1, M.floor(row)));
-            const s = Number.isFinite(Number(speedNorm)) ? M.max(0, M.min(1, Number(speedNorm))) : 0.5;
+            const pt = clampCoord(column, row);
+            if (!pt) return;
+            const { c, r } = pt;
+            const s = isFin(Number(speedNorm)) ? _c01(Number(speedNorm)) : 0.5;
             raiseWakeSpeeds(c, r, s);
             const amp = (0.048 + 0.088 * s) * skimmerGain();
             const last = sources.length > 0 ? sources[sources.length - 1] : null;
@@ -2409,6 +2414,18 @@ color = vec4(rgb * a, a);
           nLift: RIPPLE.nebulaLift * amb * nL
         };
       }
+      function glClearDraw(gl) {
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+      function glDispose(gl, free, keep) {
+        free();
+        if (!keep) try {
+          gl.getExtension?.("WEBGL_lose_context")?.loseContext?.();
+        } catch {
+        }
+      }
       function linkGlProgram(gl, vsSrc, fsSrc, uniformNames) {
         const comp = (t, s) => {
           const sh = gl.createShader(t);
@@ -2432,6 +2449,19 @@ color = vec4(rgb * a, a);
         const u = {};
         for (const n of uniformNames) u[n] = gl.getUniformLocation(prog, n);
         return { prog, u };
+      }
+      function paintGlyphAtlas(cv, ctx, font, dpr) {
+        const cw = RIPPLE.cellWidth, ch = RIPPLE.cellHeight, w = M.max(1, M.ceil(cw * dpr)), h2 = M.max(1, M.ceil(ch * dpr));
+        cv.width = w * GLYPHS.length;
+        cv.height = h2;
+        ctx.setTransform(w / cw, 0, 0, h2 / ch, 0, 0);
+        ctx.clearRect(0, 0, cw * GLYPHS.length, ch);
+        ctx.font = `${RIPPLE.fontSize}px ${font}`;
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fff";
+        for (let i = 0; i < GLYPHS.length; i++) ctx.fillText(GLYPHS[i], i * cw + cw / 2, ch / 2);
+        return { w, h: h2 };
       }
       function createWebGL2Renderer(canvas, columns, rows) {
         const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: false });
@@ -2476,16 +2506,7 @@ color = vec4(rgb * a, a);
         function buildAtlas(font, dpr) {
           const key = font + "|" + dpr;
           if (key === atlasKey) return;
-          const w = M.ceil(RIPPLE.cellWidth * dpr), h2 = M.ceil(RIPPLE.cellHeight * dpr);
-          atlasCanvas.width = w * GLYPHS.length;
-          atlasCanvas.height = h2;
-          atlasContext.setTransform(w / RIPPLE.cellWidth, 0, 0, h2 / RIPPLE.cellHeight, 0, 0);
-          atlasContext.clearRect(0, 0, RIPPLE.cellWidth * GLYPHS.length, RIPPLE.cellHeight);
-          atlasContext.font = `${RIPPLE.fontSize}px ${font}`;
-          atlasContext.textBaseline = "middle";
-          atlasContext.textAlign = "center";
-          atlasContext.fillStyle = "#fff";
-          for (let i = 0; i < GLYPHS.length; i++) atlasContext.fillText(GLYPHS[i], i * RIPPLE.cellWidth + RIPPLE.cellWidth / 2, RIPPLE.cellHeight / 2);
+          const { w, h: h2 } = paintGlyphAtlas(atlasCanvas, atlasContext, font, dpr);
           gl.activeTexture(gl.TEXTURE1);
           gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
@@ -2550,16 +2571,10 @@ color = vec4(rgb * a, a);
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, cellTexture);
             if (uploadCells !== false) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rowsN, gl.RGBA, gl.UNSIGNED_BYTE, data);
-            gl.clearColor(0, 0, 0, 0);
-            gl.clear(gl.COLOR_BUFFER_BIT);
-            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            glClearDraw(gl);
           },
           dispose(keep) {
-            free();
-            if (!keep) try {
-              gl.getExtension?.("WEBGL_lose_context")?.loseContext?.();
-            } catch {
-            }
+            glDispose(gl, free, keep);
           }
         };
         return api;
@@ -2583,20 +2598,9 @@ color = vec4(rgb * a, a);
         function buildAtlas(font, dpr) {
           const key = font + "|" + dpr;
           if (key === atlasKey && mask) return;
-          const { cellWidth, cellHeight } = RIPPLE;
-          gw = M.max(1, M.ceil(cellWidth * dpr));
-          gh = M.max(1, M.ceil(cellHeight * dpr));
-          atlas.width = gw * GLYPHS.length;
-          atlas.height = gh;
-          atlasCtx.setTransform(gw / cellWidth, 0, 0, gh / cellHeight, 0, 0);
-          atlasCtx.clearRect(0, 0, cellWidth * GLYPHS.length, cellHeight);
-          atlasCtx.font = `${RIPPLE.fontSize}px ${font}`;
-          atlasCtx.textBaseline = "middle";
-          atlasCtx.textAlign = "center";
-          atlasCtx.fillStyle = "#fff";
-          for (let i = 0; i < GLYPHS.length; i++) {
-            atlasCtx.fillText(GLYPHS[i], i * cellWidth + cellWidth / 2, cellHeight / 2);
-          }
+          const sz = paintGlyphAtlas(atlas, atlasCtx, font, dpr);
+          gw = sz.w;
+          gh = sz.h;
           const src = atlasCtx.getImageData(0, 0, atlas.width, gh).data;
           const stride = atlas.width;
           mask = new Uint8Array(GLYPHS.length * gw * gh);
@@ -2638,7 +2642,7 @@ color = vec4(rgb * a, a);
             const ink = palette.ink;
             const wave = palette.wave;
             const isLight = palette.dark === false;
-            const amb = Number.isFinite(Number(palette.ambientIntensity)) ? M.max(0, M.min(1, Number(palette.ambientIntensity))) : 1;
+            const amb = isFin(Number(palette.ambientIntensity)) ? M.max(0, M.min(1, Number(palette.ambientIntensity))) : 1;
             const specCode = Number(palette.spectrumCode ?? 0);
             const aura = readAura(palette);
             const auraStrength = aura.strength * amb;
@@ -2764,9 +2768,9 @@ color = vec4(rgb * a, a);
                 }
                 const a8 = M.round(alpha * 256);
                 const R = M.round(cr) & 255;
-                const G2 = M.round(cg) & 255;
+                const G = M.round(cg) & 255;
                 const B = M.round(cb) & 255;
-                const rgb = LITTLE_ENDIAN ? B << 16 | G2 << 8 | R : R << 24 | G2 << 16 | B << 8;
+                const rgb = LITTLE_ENDIAN ? B << 16 | G << 8 | R : R << 24 | G << 16 | B << 8;
                 const dx0 = M.round(c * stepX);
                 if (dx0 >= W) continue;
                 const wCols = M.min(gw, W - dx0);
@@ -2790,7 +2794,7 @@ color = vec4(rgb * a, a);
         return api2d;
       }
       function normalizeZones(zones) {
-        if (!Array.isArray(zones)) return [];
+        if (!isA(zones)) return [];
         const out = [];
         for (const z of zones) {
           if (!z) continue;
@@ -2798,14 +2802,14 @@ color = vec4(rgb * a, a);
           const y = Number(z.y);
           const w = Number(z.w ?? z.width);
           const h2 = Number(z.h ?? z.height);
-          if (![x, y, w, h2].every(Number.isFinite) || w <= 0 || h2 <= 0) continue;
+          if (![x, y, w, h2].every(isFin) || w <= 0 || h2 <= 0) continue;
           out.push({
             x,
             y,
             w,
             h: h2,
-            alpha: Number.isFinite(Number(z.alpha)) ? M.max(0, M.min(1, Number(z.alpha))) : RIPPLE.calmAlpha,
-            feather: Number.isFinite(Number(z.feather)) ? M.max(1, Number(z.feather)) : RIPPLE.calmFeather
+            alpha: isFin(Number(z.alpha)) ? M.max(0, M.min(1, Number(z.alpha))) : RIPPLE.calmAlpha,
+            feather: isFin(Number(z.feather)) ? M.max(1, Number(z.feather)) : RIPPLE.calmFeather
           });
         }
         return out;
@@ -2817,7 +2821,7 @@ color = vec4(rgb * a, a);
       }
       function clampFinite(val, fallback, min, max) {
         const n = Number(val);
-        return Number.isFinite(n) ? M.max(min, M.min(max, n)) : fallback;
+        return isFin(n) ? clamp4(n, min, max) : fallback;
       }
       function isCanvasDocHidden(canvas) {
         const owner = canvas && canvas.ownerDocument;
@@ -2917,7 +2921,7 @@ color = vec4(rgb * a, a);
           stale = true;
         }
         function resolveZones(palette) {
-          const source = palette && Array.isArray(palette.calmZones) ? palette.calmZones : null;
+          const source = palette && isA(palette.calmZones) ? palette.calmZones : null;
           if (!source) return instanceZones;
           if (source !== lastZonesRef) {
             lastZonesRef = source;
@@ -2991,8 +2995,8 @@ color = vec4(rgb * a, a);
             lastNebulaEnabled = true;
           }
           const ps = Number(palette.prismStrength ?? (palette.aura && palette.aura.active ? palette.aura.strength : 1));
-          effective.prismStrength = (Number.isFinite(ps) ? M.max(0, M.min(1, ps)) : 1) * ambient;
-          const ph = Number.isFinite(Number(palette.auraPhase)) ? Number(palette.auraPhase) : seconds * 0.12;
+          effective.prismStrength = (isFin(ps) ? M.max(0, M.min(1, ps)) : 1) * ambient;
+          const ph = isFin(Number(palette.auraPhase)) ? Number(palette.auraPhase) : seconds * 0.12;
           effective.auraPhase = ph - M.floor(ph);
           return effective;
         }
@@ -3032,8 +3036,8 @@ color = vec4(rgb * a, a);
             if (!waves || typeof waves.disturb !== "function" || columns <= 0 || rows <= 0) return false;
             const nx = clampFinite(normX, 0.5, 0, 1);
             const ny = clampFinite(normY, 0.62, 0, 1);
-            const col = M.max(0, M.min(columns - 1, M.round(nx * (columns - 1))));
-            const row = M.max(0, M.min(rows - 1, M.round(ny * (rows - 1))));
+            const col = clamp4(M.round(nx * (columns - 1)), 0, columns - 1);
+            const row = clamp4(M.round(ny * (rows - 1)), 0, rows - 1);
             waves.disturb(col, row, {
               amplitudeScale: 1.55,
               radiusScale: 1.45,
@@ -3061,7 +3065,7 @@ color = vec4(rgb * a, a);
               [0.22, 0.07, 0.66, 1.18, 0.6, 3.1],
               [0.78, 0.14, 0.66, 1.18, 0.6, 3.1]
             ]) {
-              waves.disturb(M.max(0, M.min(columns - 1, M.round(nx * (columns - 1)))), baseRow, {
+              waves.disturb(clamp4(M.round(nx * (columns - 1)), 0, columns - 1), baseRow, {
                 amplitudeScale,
                 radiusScale,
                 duration,
@@ -3082,14 +3086,17 @@ color = vec4(rgb * a, a);
           draw(now, palette, still) {
             if (columns <= 0 || rows <= 0 || isCanvasDocHidden(canvas)) return;
             const rawDt = lastDraw > -Infinity ? M.max(0, (now - lastDraw) / 1e3) : 0;
+            const stepBurst = () => {
+              if (prismBurst > 0) {
+                prismBurst = still ? 0 : prismBurst * M.exp(-M.max(0.016, rawDt) / 0.38);
+                if (prismBurst < 0.015) prismBurst = 0;
+              }
+            };
             if (!renderer) {
               if (!waves.active()) {
                 glowing = false;
                 prismBurst = 0;
-              } else if (prismBurst > 0) {
-                prismBurst = still ? 0 : prismBurst * M.exp(-M.max(0.016, rawDt) / 0.38);
-                if (prismBurst < 0.015) prismBurst = 0;
-              }
+              } else stepBurst();
               lastDraw = now;
               stale = false;
               return;
@@ -3233,10 +3240,7 @@ color = vec4(rgb * a, a);
               }
             }
             renderer.draw(eff, curDpr, true);
-            if (burst > 0) {
-              prismBurst = still ? 0 : burst * M.exp(-M.max(0.016, rawDt) / 0.38);
-              if (prismBurst < 0.015) prismBurst = 0;
-            }
+            stepBurst();
             glowing = brightest > 0;
             if (!glowing && !waves.active()) {
               glow.fill(0);
@@ -3281,20 +3285,20 @@ color = vec4(rgb * a, a);
         "complete-jade": 3
       });
       const resolveCode = (v, tbl, max) => {
-        if (typeof v === "number" && Number.isFinite(v)) return M.max(0, M.min(max, M.round(v)));
+        if (typeof v === "number" && isFin(v)) return clamp4(M.round(v), 0, max);
         const key = String(v || "").trim().toLowerCase();
         return Object.prototype.hasOwnProperty.call(tbl, key) ? tbl[key] : 0;
       };
       const resolveHorizonSpectrumCode = (m) => resolveCode(m, HORIZON_SPECTRUM_MODES, 6);
       const resolveHorizonSemanticCode = (s) => resolveCode(s, HORIZON_SEMANTIC_MODES, 3);
       function resolveHorizonDpr(devicePixelRatio = 1, baseScale = 0.72, modeOrDoc) {
-        const nRaw = Number(devicePixelRatio), raw = Number.isFinite(nRaw) && nRaw > 0 ? nRaw : 1;
+        const nRaw = Number(devicePixelRatio), raw = isFin(nRaw) && nRaw > 0 ? nRaw : 1;
         const mode = readPerfMode(modeOrDoc), r3 = (x) => +x.toFixed(3);
-        if (mode === "performance") return M.max(0.5, M.min(0.95, r3(raw * 0.55)));
-        if (mode === "quality") return M.max(0.75, M.min(2, r3(raw)));
-        if (mode === "balanced") return raw <= 1 ? M.max(0.5, r3(raw * 0.7)) : M.max(0.7, M.min(1.25, r3(raw * 0.63)));
-        const nSc = Number(baseScale), sc = Number.isFinite(nSc) && nSc > 0 ? nSc : 0.72;
-        return raw <= 1 ? M.max(0.5, r3(raw * sc)) : M.max(0.72, M.min(1.35, r3(raw * M.min(0.68, sc * 0.9))));
+        if (mode === "performance") return clamp4(r3(raw * 0.55), 0.5, 0.95);
+        if (mode === "quality") return clamp4(r3(raw), 0.75, 2);
+        if (mode === "balanced") return raw <= 1 ? clamp4(r3(raw * 0.7), 0.5, 1) : clamp4(r3(raw * 0.63), 0.7, 1.25);
+        const nSc = Number(baseScale), sc = isFin(nSc) && nSc > 0 ? nSc : 0.72;
+        return raw <= 1 ? clamp4(r3(raw * sc), 0.5, 1) : clamp4(r3(raw * M.min(0.68, sc * 0.9)), 0.72, 1.35);
       }
       function detectHostSpectrumCode(canvas, dark = true) {
         try {
@@ -3311,21 +3315,20 @@ color = vec4(rgb * a, a);
         }
         return 0;
       }
-      const HORIZON_PRISM_STOPS = [[66, 133, 244], [155, 114, 203], [234, 67, 53], [251, 188, 4], [92, 198, 252]];
-      const HORIZON_NEON_STOPS = [[86, 196, 248], [142, 108, 235], [220, 92, 224], [67, 130, 246]];
+      const HORIZON_PRISM_STOPS = [[63, 125, 224], [135, 100, 200], [206, 88, 108], [126, 104, 212], [74, 164, 216], [45, 154, 130]];
+      const HORIZON_NEON_STOPS = [[38, 191, 235], [59, 122, 245], [138, 94, 235], [201, 87, 184]];
+      const HORIZON_WARM_STOPS = [[219, 105, 64], [242, 158, 64], [245, 194, 99], [181, 84, 61]];
       const HORIZON_DAYLIGHT_STOPS = [[37, 99, 235], [124, 58, 237], [234, 67, 53], [217, 119, 6], [2, 132, 199]];
-      const _HP_IDX = [0, 1, 2, 3, 2, 1, 4];
-      function horizonPrismRgb(t, out, dark = true) {
-        const stops = dark === 2 ? HORIZON_NEON_STOPS : dark === false ? HORIZON_DAYLIGHT_STOPS : HORIZON_PRISM_STOPS;
-        const idx = dark && dark !== 2 ? _HP_IDX : 0;
-        const n = idx ? 7 : stops.length;
+      function linLoop(t, st, o, lin = 1) {
+        const n = st.length;
         let f = (t - M.floor(t)) * n;
-        const i = M.min(n - 1, M.floor(f));
+        const i = M.min(n - 1, M.floor(f)), a = st[i], b = st[(i + 1) % n];
         f = smooth(f - i);
-        const a = stops[idx ? idx[i] : i];
-        const b = stops[idx ? idx[(i + 1) % n] : (i + 1) % n];
-        for (let k = 0; k < 3; k++) out[k] = a[k] + (b[k] - a[k]) * f;
-        return out;
+        for (let j = 0; j < 3; j++) o[j] = lin ? M.sqrt(M.max(0, a[j] * a[j] * (1 - f) + b[j] * b[j] * f)) : a[j] + (b[j] - a[j]) * f;
+        return o;
+      }
+      function horizonPrismRgb(t, out, dark = true) {
+        return linLoop(t, dark === 2 ? HORIZON_NEON_STOPS : dark === 3 ? HORIZON_WARM_STOPS : dark !== false ? HORIZON_PRISM_STOPS : HORIZON_DAYLIGHT_STOPS, out, dark !== false);
       }
       const GLOW_VERT_SHADER = `#version 300 es
 void main() {
@@ -3335,252 +3338,267 @@ gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
       const HORIZON_FRAGMENT_SHADER = `#version 300 es
 precision mediump float;
 uniform highp vec2 uRes;
-uniform float uDpr;
 uniform highp float uTime;
-uniform float uDark;
+uniform float uDpr,uDark,uIntensity,uPresence;
 uniform float uReach;
-uniform float uIntensity;
-uniform float uPresence;
 uniform float uPrism;
 uniform float uSurge;
 uniform float uSpeed;
 uniform float uSpectrum;
 uniform float uSemantic;
-uniform vec4 uPre0;
-uniform vec4 uPre1;
-uniform vec4 uSpecModes;
-uniform vec3 uBaseA;
-uniform vec3 uBaseB;
-uniform vec3 uPrismA;
-uniform vec3 uPrismB;
-uniform vec3 uLightA;
-uniform vec3 uLightB;
-uniform vec3 uSurgeLead;
-uniform vec3 uChimeLead;
-uniform vec3 uHotAnchor;
-uniform vec3 uSemA;
-uniform vec3 uSemB;
+uniform vec4 uPre0,uPre1,uSpecModes;
+uniform vec3 uBaseA,uBaseB,uPrismA,uPrismB,uLightA,uLightB,uSurgeLead,uChimeLead,uHotAnchor,uSemA,uSemB;
 out vec4 outColor;
-
+const float PI2 = 6.2831853;
+const float INV_FIELD_NORM = 1.1304178;
 float hash(highp vec2 p) {
 p = fract(p * vec2(123.34, 456.21));
 p += dot(p, p + 45.32);
 return fract(p.x * p.y);
 }
 float ign(highp vec2 p) {
-return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715))));
 }
 float noise(highp vec2 p) {
 highp vec2 i = floor(p);
 vec2 f = fract(p);
-vec2 u = f * f * (3.0 - 2.0 * f);
-return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+vec2 u = f * f * (3. - 2. * f);
+return mix(mix(hash(i), hash(i + vec2(1., 0.)), u.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), u.x), u.y);
 }
 float fbm(highp vec2 p) {
-float v = 0.0, a = 0.5;
-for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+float v = 0., a = .5;
+for (int i = 0; i < 4; i++) {
+v += a * noise(p);
+p = p * 2.03 + 17.1;
+a *= .5;
+}
 return v;
 }
 float fbm3(highp vec2 p) {
-float v = 0.0625, a = 0.5;
-for (int i = 0; i < 3; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+float v = 0.0625, a = .5;
+for (int i = 0; i < 3; i++) {
+v += a * noise(p);
+p = p * 2.03 + 17.1;
+a *= .5;
+}
 return v;
 }
+float ss(float a, float b, float x) { return smoothstep(a, b, x); }
+float cl(float x) { return clamp(x, 0., 1.); }
+vec3 cl3(vec3 x) { return clamp(x, 0., 1.); }
+float lu(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 float halftone(highp vec2 px, highp vec2 res, float y, highp float t, float cell, float msk) {
-float persp = 1.0 / (0.55 + y);
-highp vec2 g = vec2((px.x - res.x * 0.5) * persp, res.y * log(0.55 + y));
-g.y += 10.0 * sin(g.x * 0.007 + t * 0.42) + 3.2 * sin(g.x * 0.019 - t * 0.28) - t * 1.5;
-vec2 c = fract(g / cell) - 0.5;
-float dist = length(c);
-float aa = clamp(fwidth(dist) * 1.15, 0.035, 0.14);
-float r = 0.08 + 0.16 * msk;
-return (1.0 - smoothstep(r - aa, r + aa * 0.35, dist)) * msk;
+float ps = 1. / (.55 + y);
+highp vec2 g = vec2((px.x - res.x * .5) * ps, res.y * log(.55 + y));
+g.y += 10. * sin(g.x * .007 + t * .42) + 3.2 * sin(g.x * .019 - t * .28) - t * 1.5;
+float dist = length(fract(g / cell) - .5);
+float aa = clamp(fwidth(dist) * 1.15, .035, .14);
+float r = .08 + .16 * msk;
+return (1. - ss(r - aa, r + aa * .35, dist)) * msk;
 }
-const float INV_FIELD_NORM = 1.1304178;
-const vec3 DEEP_SPACE_BLUE = vec3(0.059, 0.090, 0.227);
-const vec3 ZENITH_BLUE = vec3(0.192, 0.525, 1.000);
-const vec3 SKY_BLUE = vec3(0.361, 0.776, 0.988);
-const vec3 HAZE_BLUE = vec3(0.733, 0.886, 1.000);
-const vec3 PRISM_COBALT = vec3(0.259, 0.522, 0.957);
-const vec3 PRISM_IRIS = vec3(0.608, 0.447, 0.796);
-const vec3 DAY_COBALT = vec3(0.145, 0.388, 0.922);
-const vec3 DAY_IRIS = vec3(0.486, 0.227, 0.929);
-const vec3 DAY_CORAL = vec3(0.918, 0.263, 0.208);
-const vec3 DAY_AMBER = vec3(0.851, 0.467, 0.024);
-const vec3 DAY_CERULEAN = vec3(0.008, 0.518, 0.780);
-const vec3 DAY_TERRACOTTA = vec3(0.761, 0.349, 0.204);
-const vec3 DAY_SIENNA = vec3(0.635, 0.247, 0.141);
-const vec3 ICE_MIST = vec3(0.839, 0.933, 1.000);
-const vec3 WARM_DARK_B = vec3(0.851, 0.467, 0.341);
-const vec3 MONO_DARK_HI = vec3(0.847, 0.878, 0.929);
+const vec3 ZENITH_BLUE=vec3(.192,.525,1.),SKY_BLUE=vec3(.361,.776,.988),PRISM_COBALT=vec3(.247,.490,.878),PRISM_IRIS=vec3(.529,.392,.784),DAY_COBALT=vec3(.145,.388,.922),DAY_IRIS=vec3(.486,.227,.929),DAY_CORAL=vec3(.918,.263,.208),DAY_AMBER=vec3(.851,.467,.024),DAY_CERULEAN=vec3(.008,.518,.780),DAY_TERRACOTTA=vec3(.761,.349,.204),ICE_MIST=vec3(.839,.933,1.),WARM_DARK_B=vec3(.851,.467,.341),MONO_DARK_HI=vec3(.847,.878,.929);
 highp float sf(highp float t){return smoothstep(0.,1.,fract(t));}
 highp vec3 lmix(highp vec3 a,highp vec3 b,highp float f){return sqrt(max(mix(a*a,b*b,clamp(f,0.,1.)),vec3(0.)));}
-highp vec3 blueLoop(highp float x){
+highp vec3 q4(highp float x,vec3 c0,vec3 c1,vec3 c2,vec3 c3){
 highp float t=fract(x)*4.,f=sf(t);
-highp vec3 i=lmix(DEEP_SPACE_BLUE,ZENITH_BLUE,.84),c=lmix(SKY_BLUE,HAZE_BLUE,.35);
+return t<1.?lmix(c0,c1,f):t<2.?lmix(c1,c2,f):t<3.?lmix(c2,c3,f):lmix(c3,c0,f);
+}
+highp vec3 blueLoop(highp float x){
+highp float t=fract(x)*4.,f=sf(t);highp vec3 i=lmix(vec3(.059,.090,.227),ZENITH_BLUE,.84),c=lmix(SKY_BLUE,vec3(.733,.886,1.),.35);
 return t<1.?lmix(ZENITH_BLUE,i,f):t<2.?lmix(i,SKY_BLUE,f):t<3.?lmix(SKY_BLUE,c,f):lmix(c,ZENITH_BLUE,f);
 }
 highp vec3 prismLoop(highp float x){
-highp float t=fract(x)*7.,f=sf(t);
-highp vec3 cr=vec3(.94,.4,.48),am=vec3(.95,.64,.32);
-return t<1.?lmix(PRISM_COBALT,PRISM_IRIS,f):t<2.?lmix(PRISM_IRIS,cr,f):t<3.?lmix(cr,am,f):t<4.?lmix(am,cr,f):t<5.?lmix(cr,PRISM_IRIS,f):t<6.?lmix(PRISM_IRIS,SKY_BLUE,f):lmix(SKY_BLUE,PRISM_COBALT,f);
+highp float t=fract(x)*6.,f=sf(t);highp vec3 cr=vec3(.808,.345,.424),ir=vec3(.494,.408,.831),sk=vec3(.29,.643,.847),em=vec3(.176,.604,.51);
+return t<1.?lmix(PRISM_COBALT,PRISM_IRIS,f):t<2.?lmix(PRISM_IRIS,cr,f):t<3.?lmix(cr,ir,f):t<4.?lmix(ir,sk,f):t<5.?lmix(sk,em,f):lmix(em,PRISM_COBALT,f);
 }
-highp vec3 neonLoop(highp float x){
-highp float t=fract(x)*4.,f=sf(t);
-highp vec3 m=vec3(.863,.361,.878);
-return t<1.?lmix(SKY_BLUE,PRISM_IRIS,f):t<2.?lmix(PRISM_IRIS,m,f):t<3.?lmix(m,PRISM_COBALT,f):lmix(PRISM_COBALT,SKY_BLUE,f);
+highp vec3 neonLoop(highp float x){return q4(x,vec3(.15,.75,.92),vec3(.23,.48,.96),PRISM_IRIS,vec3(.79,.34,.72));}
+highp vec3 warmLoop(highp float x){return q4(x,vec3(.86,.41,.25),vec3(.95,.62,.25),vec3(.96,.76,.39),vec3(.71,.33,.24));}
+vec3 daylightInkLoop(float x) {
+float t = fract(x) * 5., f = sf(t);
+return t < 1. ? mix(DAY_COBALT, DAY_IRIS, f)
+: t < 2. ? mix(DAY_IRIS, DAY_CORAL, f)
+: t < 3. ? mix(DAY_CORAL, DAY_AMBER, f)
+: t < 4. ? mix(DAY_AMBER, DAY_CERULEAN, f)
+: mix(DAY_CERULEAN, DAY_COBALT, f);
 }
-vec3 daylightInkLoop(float x){
-float t=fract(x)*5.,f=sf(t);
-return t<1.?mix(DAY_COBALT,DAY_IRIS,f):t<2.?mix(DAY_IRIS,DAY_CORAL,f):t<3.?mix(DAY_CORAL,DAY_AMBER,f):t<4.?mix(DAY_AMBER,DAY_CERULEAN,f):mix(DAY_CERULEAN,DAY_COBALT,f);
+highp vec3 evalBaseDark(highp float ph) {
+return uSpecModes.x > .5 ? lmix(uBaseA, uBaseB, .5 + .5 * sin(ph * PI2)) : blueLoop(ph);
 }
-highp vec3 evalBaseDark(highp float ph){
-return uSpecModes.x>.5?lmix(uBaseA,uBaseB,.5+.5*sin(ph*6.2831853)):blueLoop(ph);
+highp vec3 evalPrismDark(highp float ph) {
+float m = uSpecModes.y;
+return m < .5 ? prismLoop(ph)
+: m < 1.5 ? lmix(uPrismA, uPrismB, .5 + .5 * sin(ph * PI2 + 1.1))
+: m < 2.5 ? neonLoop(ph)
+: warmLoop(ph);
 }
-highp vec3 evalPrismDark(highp float ph){
-if(uSpecModes.y>.5)return uSpecModes.y>1.5?neonLoop(ph):lmix(uPrismA,uPrismB,.5+.5*sin(ph*6.2831853+1.1));
-return prismLoop(ph);
+vec3 evalInkLight(float ph, float wP) {
+float m = uSpecModes.z;
+if (m < .5) return daylightInkLoop(ph);
+float w = .5 + .5 * sin(ph * PI2);
+float sw = .5 + .5 * sin(wP);
+return m < 1.5 ? mix(uLightA, uLightB, w)
+: m < 2.5 ? mix(DAY_TERRACOTTA, mix(DAY_AMBER, vec3(.635, .247, .141), sw), .45 + .45 * w)
+: m < 3.5 ? mix(uLightA, uLightB, sw)
+: mix(uLightA, uLightB, .5 * (w + sw));
 }
-vec3 evalInkLight(float ph,float washPh){
-float m=uSpecModes.z;
-if(m<.5)return daylightInkLoop(ph);
-float w=.5+.5*sin(ph*6.2831853),sw=.5+.5*sin(washPh);
-if(m<1.5)return mix(uLightA,uLightB,w);
-if(m<2.5)return mix(DAY_TERRACOTTA,mix(DAY_AMBER,DAY_SIENNA,sw),.45+.45*w);
-if(m<3.5)return mix(uLightA,uLightB,sw);
-return mix(uLightA,uLightB,.5*(w+sw));
+vec3 sm(vec3 a, float p) {
+return uPre1.y > .001 ? mix(a, mix(uSemA, uSemB, .5 + .5 * sin(p * PI2)), uPre1.y) : a;
 }
-vec3 sm(vec3 a,float p){return uPre1.y>.001?mix(a,mix(uSemA,uSemB,.5+.5*sin(p*6.2831853)),uPre1.y):a;}
 void main() {
-highp vec2 uv = gl_FragCoord.xy / max(uRes, vec2(1.0));
-float reach = max(uReach, 0.01);
-float stretch = uPre1.w;
-float surgeUp = max(uSurge, 0.0);
+highp vec2 uv = gl_FragCoord.xy / max(uRes, vec2(1.));
+float reach = max(uReach, .01), stretch = uPre1.w, sU = max(uSurge, 0.);
+bool dk=uDark>.5,cv=dk&&uPre1.x>4.,isP=uSpecModes.w>.5;
 highp float y=uv.y/reach,yCut=y-.25*stretch;
-if(yCut>1.6+.22*surgeUp){outColor=vec4(0.);return;}
-highp float topFeather=1.-smoothstep(1.15+.14*surgeUp,1.58+.22*surgeUp,yCut),t=uTime;
-highp float waveA=sin(uv.x*5.2-t*.68),waveB=sin(uv.x*8.6+t*.46+1.4),curtain=.5+.32*waveA+.18*waveB;
-highp float xEdge=mix(.35,1.,smoothstep(0.,.3,uv.x)*(1.-smoothstep(.7,1.,uv.x))),jutWave=(waveA*.65+waveB*.35)*.24;
-highp float hMin=max(y+stretch*(.36*(-.2975+jutWave)-.048125),0.);
-highp float glowUpper=exp(-hMin*hMin*4.)*(.76+.42*curtain)*xEdge;
-if(glowUpper * topFeather < 0.0008&&abs(uSurge)<.0001){outColor=vec4(0.);return;}
-highp vec2 px=gl_FragCoord.xy/max(uDpr,.5),res=uRes/max(uDpr,.5),p=(px-res*.5)/max(res.y,1.);
-highp vec2 q=p+.09*vec2(fbm3(p * 2.0+vec2(t*.16,0.)),fbm3(p * 2.0+vec2(3.1,-t*.13)))-.045;
-highp float jut=(fbm3(vec2(px.x/220.+t*.18,t*.11))-.5)*.68+jutWave;
-highp float h=max(y+stretch*(.36*jut+.11*(fbm3(vec2(px.x/90.-t*.21,t*.14+3.))-.5)),0.);
-highp float glow=exp(-h*h*4.)*(.76+.42*curtain)*xEdge;
-if (glow * topFeather < 0.0008 && abs(uSurge) < 0.0001) { outColor = vec4(0.0); return; }
-highp float basePhase=px.x/max(res.x,1.)*.9+t*.15+.22*fbm3(q*1.5);
-float semW=uPre1.y;
+if (yCut > (cv ? 1.78 : 1.6) + .22 * sU) { outColor = vec4(0.); return; }
+highp float t = uTime;
+float fc = cv ? ss(.06, .52, uPresence) : 1.;
+highp float topFeather = 1. - ss((cv ? 1.08 : 1.15) + .14 * sU, (cv ? 1.72 : 1.58) + .22 * sU, yCut);
+if (cv) topFeather *= 1. - ss(.68, .99, uv.y);
+highp float wA = sin(uv.x * 5.2 - t * .68), wB = sin(uv.x * 8.6 + t * .46 + 1.4);
+highp float cu = .5 + .32 * wA + .18 * wB;
+highp float xD=(abs(uv.x-.5)-.33)/.14;
+highp float xE = cv
+? mix(.56, 1., ss(0., .16, uv.x) * (1. - ss(.84, 1., uv.x))) * (1. + .16 * exp(-xD*xD))
+: mix(.35, 1., ss(0., .3, uv.x) * (1. - ss(.7, 1., uv.x)));
+highp float jW = (wA * .65 + wB * .35) * .24;
+highp float hMin = max(y + stretch * (.36 * (-.2975 + jW) - .048125), 0.);
+highp float glowUpper = (cv
+? (.76 * exp(-hMin * hMin * 2.75) + .24 * exp(-hMin * 2.15)) * (.78 + .4 * cu) + exp(-uv.y * 4.5) * .18 * (1. - ss(.6, 1.3, y))
+: exp(-hMin * hMin * 4.) * (.76 + .42 * cu)) * xE;
+if (glowUpper * topFeather < 0.0008 && abs(uSurge) < 1e-4) { outColor = vec4(0.); return; }
+highp vec2 px = gl_FragCoord.xy / max(uDpr, .5), res = uRes / max(uDpr, .5), p = (px - res * .5) / max(res.y, 1.);
+highp vec2 q = p + .09 * vec2(fbm3(p * 2.0 + vec2(t * .16, 0.)), fbm3(p * 2.0 + vec2(3.1, -t * .13))) - .045;
+highp float jut = (fbm3(vec2(px.x / 220. + t * .18, t * .11)) - .5) * .68 + jW;
+highp float h = max(y + stretch * (.36 * jut + .11 * (fbm3(vec2(px.x / 90. - t * .21, t * .14 + 3.)) - .5)), 0.);
+highp float glow=cv?((.76*exp(-h*h*mix(2.75,3.45,fc))+.24*exp(-h*mix(2.25,2.15,fc)))*(.78+.4*cu)+exp(-uv.y*4.5)*.18*(.15+.85*fc)*(1.-ss(.6,1.3,y))*ss(.02,.25,uPre1.z+uPresence*.35))*xE:exp(-h*h*4.)*(.76+.42*cu)*xE;
+if (glow * topFeather < 0.0008 && abs(uSurge) < 1e-4) { outColor = vec4(0.); return; }
+highp float xQ=uv.x+.055*sin(uv.x*PI2),basePhase=cv ? xQ * .85 + t * .11 + .18 * fbm3(q * 1.45) : px.x / max(res.x, 1.) * .9 + t * .15 + .22 * fbm3(q * 1.5);
+float sW = uPre1.y, eP = uPre1.z, pP = 0., dPM = 0., dB = 0., sA = 0., sDy = 0., cW = 0., cPh = 0.;
 highp vec3 base=sm(evalBaseDark(basePhase),basePhase);
-highp float n=fbm(q*3.+t*.16),field=(1.-exp(-1.8*glow*(.75+.45*n)))*INV_FIELD_NORM;
-float effPrism = uPre1.z;
-float pPhase = 0.0;
-if (uDark <= 0.5 || effPrism > 0.0001 || abs(uSurge) > 0.0001) {
-pPhase = uv.x * 1.18 - t * 0.18 + 0.28 * fbm3(q * 2.1 + vec2(0.0, t * 0.12)) + 0.14 * y;
+highp float n = fbm(q * 3. + t * .16), fd = (1. - exp(-1.8 * glow * (.75 + .45 * n))) * INV_FIELD_NORM;
+if (!dk || eP > 1e-4 || abs(uSurge) > 1e-4) {
+pP = cv
+? xQ * (isP ? .78 : 1.05) - t * .11 + (isP ? .06 : 0.) + .31 * fbm3(q * 1.75 + vec2(t * .06, -t * .1)) + .24 * y + .1 * jut
+: uv.x * 1.18 - t * .18 + .28 * fbm3(q * 2.1 + vec2(0., t * .12)) + .14 * y;
 }
-vec3 dotPrismTint = vec3(0.0);
-float dotPrismMix = 0.0, dotBoost = 0.0, surgeArc = 0.0, surgeDy = 0.0, chimeWave = 0.0, chimePhase = 0.0;
-if (effPrism > 0.0001 || abs(uSurge) > 0.0001) {
-vec3 pCol = sm(evalPrismDark(pPhase), pPhase);
-if (effPrism > 0.0001) {
-float wing=smoothstep(.04,.34,field)*(1.-.18*smoothstep(.76,.99,field)),caustics=.62+.38*smoothstep(-.24,.26,jut);
-base = mix(base, pCol, clamp(effPrism * 1.45, 0.0, 1.0)) * (0.86 + 0.28 * wing * caustics);
-dotPrismTint=pCol;dotPrismMix=clamp(effPrism*1.25*(.45+.55*caustics),0.,.78);
+vec3 dPT = vec3(0.);
+if (eP > 1e-4 || abs(uSurge) > 1e-4) {
+vec3 pC = sm(evalPrismDark(pP), pP);
+if (eP > 1e-4) {
+float ca = .62 + .38 * ss(-.24, .26, jut);
+if (cv) {
+highp vec3 pL = pC * pC, cL = base * base;
+float pm = ss(0., 1., eP), bL = lu(cL);
+float pu = .82 + .14 * ss(.25, .92, uPresence * .55 + eP * .45);
+float wM = cl((pL.r - max(pL.b, isP ? pL.g * .82 : 0.)) * 1.65);
+cL = mix(mix(cL, bL * vec3(1.14, .94, .66), wM * ss(.04, .52, pm)), mix(vec3(lu(pL)), pL, pu), pm);
+base = sqrt(max(cL, vec3(0.)));
+} else if (dk) {
+float wing = ss(.04, .34, fd) * (1. - .18 * ss(.76, .99, fd));
+base = mix(base, pC, cl(eP * 1.45)) * (.86 + .28 * wing * ca);
 }
-if (uSurge > 0.0001) {
-float sp = clamp(uSurge, 0.0, 1.0), xRel = (uv.x - 0.5) * 2.0, xSpan = smoothstep(0.0, 0.22, uv.x) * (1.0 - smoothstep(0.78, 1.0, uv.x)), frontY = uPre0.y - 0.15 * xRel * xRel + 0.06 * jut, dy = y - frontY, arc = (dy >= 0.0 ? exp(-dy * dy * 24.0) : exp(-dy * dy * 5.2)) * uPre0.x * xSpan;
-surgeArc = arc; surgeDy = dy - sp * 0.35;
-vec3 surgeLead = sm(uSurgeLead, pPhase + 0.2), surgeTrail = sm(evalPrismDark(pPhase + surgeDy * 1.3), pPhase + surgeDy * 1.3), surgeCol = mix(surgeLead, surgeTrail, 0.62);
-field = clamp(field + arc * 0.52, 0.0, 1.0);
-base = mix(base, surgeCol, clamp(arc * 0.78, 0.0, 0.85));
-dotBoost += arc * 0.58; dotPrismTint = mix(dotPrismTint, surgeCol, clamp(arc * 0.85, 0.0, 1.0)); dotPrismMix = max(dotPrismMix, clamp(arc * 0.82, 0.0, 0.85));
-} else if (uSurge < -0.0001) {
-float cp = clamp(-uSurge, 0.0, 1.0), rx = abs(uv.x - 0.5), dr = (rx - uPre0.y) / 0.135, hRip = exp(-dr * dr) + 0.32 * (1.0 - cp) * exp(-rx * rx * 18.0), dsy = y - uPre0.z, vSet = exp(-dsy * dsy * 13.5) * (1.0 - smoothstep(1.05, 1.35, y)), chime = hRip * vSet * uPre0.x;
-chimeWave = chime; chimePhase = uv.x * 1.5 + rx * 2.0 - cp * 0.35;
-vec3 chimeLead = sm(uChimeLead, chimePhase), chimeCol = mix(mix(chimeLead, evalPrismDark(chimePhase), 0.22), chimeLead, semW);
-field = clamp(field + chime * 0.46, 0.0, 1.0);
-base = mix(base, chimeCol, clamp(chime * 0.82, 0.0, 0.88));
-dotBoost += chime * 0.42; dotPrismTint = mix(dotPrismTint, chimeCol, clamp(chime * 0.8, 0.0, 1.0)); dotPrismMix = max(dotPrismMix, clamp(chime * 0.75, 0.0, 0.82));
+dPT = pC;
+dPM = clamp(eP * 1.25 * (.45 + .55 * ca), 0., .78);
+}
+if (uSurge > 1e-4) {
+float sp = cl(uSurge), xR = (uv.x - .5) * 2., dy = y - (uPre0.y - .15 * xR * xR + .06 * jut);
+float arc = (dy >= 0. ? exp(-dy * dy * 24.) : exp(-dy * dy * 5.2)) * uPre0.x * ss(0., .22, uv.x) * (1. - ss(.78, 1., uv.x));
+sA = arc; sDy = dy - sp * .35;
+vec3 sC = mix(sm(uSurgeLead, pP + .2), sm(evalPrismDark(pP + sDy * 1.3), pP + sDy * 1.3), .62);
+fd = cl(fd + arc * (cv ? .4 : .52));
+if (dk) base = cv ? lmix(base, min(sC * 1.12, 1.), clamp(arc * .68, 0., .78)) : mix(base, sC, clamp(arc * .78, 0., .85));
+dB += arc * .58;
+dPT = mix(dPT, sC, cl(arc * .85));
+dPM = max(dPM, clamp(arc * .82, 0., .85));
+} else if (uSurge < -1e-4) {
+float cp = cl(-uSurge), rx = abs(uv.x - .5), dr = (rx - uPre0.y) / .135, ds = y - uPre0.z;
+float ch = (exp(-dr * dr) + .32 * (1. - cp) * exp(-rx * rx * 18.)) * exp(-ds * ds * 13.5) * (1. - ss(1.05, 1.35, y)) * uPre0.x;
+cW = ch; cPh = uv.x * 1.5 + rx * 2. - cp * .35;
+vec3 cL = sm(uChimeLead, cPh), cC = mix(mix(cL, evalPrismDark(cPh), .22), cL, sW);
+fd = cl(fd + ch * .46);
+if (dk) base = cv ? lmix(base, min(cC * 1.08, 1.), clamp(ch * .78, 0., .86)) : mix(base, cC, clamp(ch * .82, 0., .88));
+dB += ch * .42;
+dPT = mix(dPT, cC, cl(ch * .8));
+dPM = max(dPM, clamp(ch * .75, 0., .82));
 }
 }
-float hot = 0.75 * smoothstep(0.65, 1.0, field);
-field *= topFeather;
-dotBoost *= topFeather;
-float band = smoothstep(0.3, 0.55, field) * (1.0 - smoothstep(0.7, 0.98, field));
-float dotMsk = clamp(band * 0.8 * smoothstep(0.12, 0.32, -jut) + dotBoost, 0.0, 1.0);
-float dA = dotMsk > 0.001 ? halftone(px, res, uv.y, t, 7.0, dotMsk) : 0.0;
-float grain=hash(px+fract(t*7.)*91.)-.5;
-vec3 c,dc;float a,da;
-if(uDark>.5){
-vec3 fill=base*(1.+.28*hot)*mix(.92,1.24,uIntensity);
-c=fill+grain*.024;dc=min(fill*1.6,1.);
-if(dotPrismMix>.0001)dc=mix(dc,min(dotPrismTint*1.22+.08,1.),dotPrismMix);
-float breathMod=mix(.68,1.24,clamp(uIntensity,0.,1.));
-a=clamp(field*.56*breathMod*uPresence,0.,1.);
-da=clamp(dA*sqrt(a)*.78,0.,1.);
-}else{
-float washPh = uv.x * 3.1 + t * 0.48 + 1.3 * n;
-vec3 prismInk = sm(evalInkLight(pPhase, washPh), pPhase);
-vec3 washBase = sm(uSpecModes.w > 0.5 ? mix(DAY_COBALT, DAY_CERULEAN, 0.5 + 0.5 * sin(washPh)) : evalInkLight(basePhase, washPh), basePhase);
-float causticsL = 0.48 + 0.52 * smoothstep(-0.24, 0.26, jut);
-float dichroicW = clamp((0.48 + 0.46 * effPrism) * (0.58 + 0.42 * causticsL), 0.0, 0.94);
-vec3 inkRgb = mix(washBase, prismInk, dichroicW);
-if (surgeArc > 0.0001) {
-vec3 surgeInk = sm(mix(washBase, evalInkLight(pPhase + surgeDy * 1.3, washPh), 0.68), pPhase + surgeDy * 1.3);
-inkRgb = mix(inkRgb, surgeInk, clamp(surgeArc * 0.85, 0.0, 0.90));
-} else if (chimeWave > 0.0001) {
-vec3 chimeInk = sm(mix(washBase, evalInkLight(chimePhase, washPh), 0.45), chimePhase);
-inkRgb = mix(inkRgb, chimeInk, clamp(chimeWave * 0.86, 0.0, 0.90));
-}
-vec3 hotAnchor = mix(uHotAnchor, washBase * 0.88, semW);
-inkRgb = mix(inkRgb, hotAnchor, hot * 0.24);
-c = clamp(inkRgb + grain * 0.022, 0.0, 1.0);
-dc = clamp(mix(washBase * 0.86, prismInk * 0.92, clamp(0.26 + dotPrismMix * 0.68, 0.0, 0.90)), 0.0, 1.0);
-float effPres = uPre0.w;
-float washGain = mix(1.02, 1.62, clamp(uIntensity, 0.0, 1.0));
-a = clamp(field * 0.66 * washGain * effPres, 0.0, 0.84);
-da = clamp(dA * (0.52 + 0.44 * sqrt(a)) * effPres, 0.0, 0.88);
+float hot = .75 * ss(.65, 1., fd);
+fd *= topFeather; dB *= topFeather;
+float dotMsk = cl((cv
+? ss(.18, .44, fd) * (1. - ss(.74, .99, fd)) * (.88 * (.45 + .55 * fc)) * (.34 + .66 * ss(-.1, .24, -jut))
+: ss(.3, .55, fd) * (1. - ss(.7, .98, fd)) * .8 * ss(.12, .32, -jut)) + dB);
+float dA = dotMsk > 0.001 ? halftone(px,res,uv.y,t,cv?10.5:7.,dotMsk) : 0.;
+float gr = hash(px + fract(t * 7.) * 91.) - .5, a, da;
+vec3 c, dc;
+if (cv) {
+highp vec3 fl = base * base * (1.18 + .24 * ss(-.22, .26, jut) * ss(.06, .38, fd) * (1. - .14 * ss(.76, .99, fd)) * (.45 + .55 * fc))
+* (1. + .24 * hot * (.5 + .5 * fc)) * mix(.94, 1.18, cl(uIntensity));
+fl /= (1. + .26 * fl);
+c = cl3(sqrt(max(fl, vec3(0.))) + gr * .015);
+dc = cl3(sqrt(max(fl * 1.72 + vec3(.048), vec3(0.))));
+if (dPM > 1e-4) dc = mix(dc, cl3(dPT * 1.24 + .1), dPM * .74);
+a = clamp(fd * .7 * mix(.78, 1.18, cl(uIntensity)) * uPresence, 0., .86);
+da = clamp(dA * sqrt(a) * .74, 0., .7);
+} else if (dk) {
+vec3 fill = base * (1. + .28 * hot) * mix(.92, 1.24, uIntensity);
+c = fill + gr * .024;
+dc = min(fill * 1.6, 1.);
+if (dPM > 1e-4) dc = mix(dc, cl3(dPT * 1.22 + .08), dPM);
+a = clamp(fd * .56 * mix(.68, 1.24, cl(uIntensity)) * uPresence, 0., 1.);
+da = clamp(dA * sqrt(a) * .78, 0., 1.);
+} else {
+float wP = uv.x * 3.1 + t * .48 + 1.3 * n;
+float dW = clamp((.48 + .46 * eP) * (.58 + .42 * (.48 + .52 * ss(-.24, .26, jut))), 0., .94), ePr = uPre0.w;
+vec3 pI = sm(evalInkLight(pP, wP), pP);
+vec3 wB = sm(isP ? mix(DAY_COBALT, DAY_CERULEAN, .5 + .5 * sin(wP)) : evalInkLight(basePhase, wP), basePhase);
+vec3 iR = mix(wB, pI, dW);
+if (sA > 1e-4) iR = mix(iR, sm(mix(wB, evalInkLight(pP + sDy * 1.3, wP), .68), pP + sDy * 1.3), clamp(sA * .85, 0., .9));
+else if (cW > 1e-4) iR = mix(iR, sm(mix(wB, evalInkLight(cPh, wP), .45), cPh), clamp(cW * .86, 0., .9));
+c = cl3(mix(iR, mix(uHotAnchor, wB * .88, sW), hot * .24) + gr * .022);
+dc = cl3(mix(wB * .86, pI * .92, clamp(.26 + dPM * .68, 0., .9)));
+a = clamp(fd * .66 * mix(1.02, 1.62, cl(uIntensity)) * ePr, 0., .84);
+da = clamp(dA * (.52 + .44 * sqrt(a)) * ePr, 0., .88);
 }
 highp float outAlpha=clamp(a+da*(1.-a),0.,1.);
 highp vec3 premulRgb=clamp(c,0.,1.)*a*(1.-da)+clamp(dc,0.,1.)*da;
 if(outAlpha>.0006){
-highp vec2 dp=gl_FragCoord.xy+fract(t*1.7)*vec2(37.,19.);
+highp vec2 dp = gl_FragCoord.xy + fract(t * 1.7) * vec2(37., 19.);
 highp vec3 d3=vec3(ign(dp)-ign(dp.yx+vec2(11.3,27.1)),ign(dp+vec2(17.1,31.7))-ign(dp.yx+vec2(43.9,7.3)),ign(dp+vec2(53.3,13.9))-ign(dp.yx+vec2(29.7,61.1)));
 highp float dF=smoothstep(.0006,.008,outAlpha);
-outAlpha=clamp(outAlpha+d3.x*(.85/255.)*dF,0.,1.);
+outAlpha = clamp(outAlpha + d3.x * (.85 / 255.) * dF, 0., 1.);
 premulRgb=clamp(premulRgb+d3*(1.15/255.)*dF,vec3(0.),vec3(outAlpha));
 }
-outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
+outColor = clamp(vec4(premulRgb, outAlpha), 0., 1.);
 }`;
       const GLOW_FRAG_SHADER = HORIZON_FRAGMENT_SHADER;
+      let U;
+      const _Z3 = [0, 0, 0], _L0 = [0.145, 0.388, 0.922], _L1 = [8e-3, 0.518, 0.78], _L4 = [0.851, 0.467, 0.024], _L5 = [0.706, 0.325, 0.035];
       const _H_BASE_D = [
-        [0, [0, 0, 0], [0, 0, 0]],
-        [1, [0.67485, 0.35195, 0.25195], [0.851, 0.467, 0.341]],
-        [0, [0, 0, 0], [0, 0, 0]],
+        [0, _Z3, _Z3],
+        [1, [0.54, 0.27, 0.19], [0.74, 0.44, 0.26]],
+        [0, _Z3, _Z3],
         [1, [0.44, 0.36, 0.82], [0.608, 0.447, 0.796]],
         [1, [0.82, 0.545, 0.2], [0.949, 0.722, 0.294]],
         [1, [0.62, 0.659, 0.725], [0.847, 0.878, 0.929]],
-        [0, [0, 0, 0], [0, 0, 0]]
+        [0, _Z3, _Z3]
       ];
       const _H_PRISM_D = [
-        [0, [0, 0, 0], [0, 0, 0]],
-        [1, [0.851, 0.467, 0.341], [0.933, 0.682, 0.365]],
+        [0, _Z3, _Z3],
+        [3, [0.86, 0.41, 0.25], [0.95, 0.62, 0.25]],
         [1, [0.259, 0.522, 0.957], [0.361, 0.776, 0.988]],
         [1, [0.608, 0.447, 0.796], [0.71, 0.56, 0.96]],
         [1, [0.949, 0.722, 0.294], [0.933, 0.682, 0.365]],
         [1, [0.62, 0.659, 0.725], [0.847, 0.878, 0.929]],
-        [2, [0, 0, 0], [0, 0, 0]]
+        [2, _Z3, _Z3]
       ];
       const _H_LIGHT = [
-        [0, [0.145, 0.388, 0.922], [8e-3, 0.518, 0.78]],
+        [0, _L0, _L1],
         [2, [0.761, 0.349, 0.204], [0.635, 0.247, 0.141]],
-        [3, [0.145, 0.388, 0.922], [8e-3, 0.518, 0.78]],
+        [3, _L0, _L1],
         [1, [0.486, 0.227, 0.929], [0.31, 0.275, 0.898]],
-        [1, [0.851, 0.467, 0.024], [0.706, 0.325, 0.035]],
+        [1, _L4, _L5],
         [4, [0.267, 0.318, 0.4], [0.416, 0.475, 0.569]],
-        [1, [0.851, 0.467, 0.024], [0.706, 0.325, 0.035]]
+        [1, [0.149, 0.478, 0.961], [0.71, 0.243, 0.725]]
       ];
       const _H_SEM_D = {
         1: [[0.949, 0.722, 0.294], [0.95985, 0.76155, 0.3591]],
@@ -3588,7 +3606,7 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
         3: [[0.314, 0.745, 0.576], [0.33186, 0.75678, 0.73256]]
       };
       const _H_SEM_L = {
-        1: [[0.851, 0.467, 0.024], [0.793, 0.4102, 0.0284]],
+        1: [_L4, [0.793, 0.4102, 0.0284]],
         2: [[0.863, 0.149, 0.149], [0.77795, 0.13535, 0.13885]],
         3: [[0.02, 0.588, 0.412], [0.01496, 0.5586, 0.56656]]
       };
@@ -3597,15 +3615,34 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
       const _HHA = { 0: [0.19956, 0.36224, 0.92312], 1: [0.635, 0.247, 0.141], 5: [0.267, 0.318, 0.4] };
       const _HG3 = "baseA,baseB,prismA,prismB,lightA,lightB,surgeLead,chimeLead,hotAnchor,semA,semB".split(",");
       const _uCap = (k) => "u" + k[0].toUpperCase() + k.slice(1);
-      function computeHorizonUniforms(dark, presence, prism, surge, speed, spectrumCode, semanticCode) {
-        const sp = surge > 1e-4 ? M.min(1, M.max(0, surge)) : 0, cp = surge < -1e-4 ? M.min(1, M.max(0, -surge)) : 0;
+      let _wp = null, _convMode = false;
+      const _n3 = (v) => {
+        const a = isA(v) ? v : typeof v === "string" && (v = v.trim()) ? parseCssColorToRgb(v) || v.split(",").map(Number) : 0;
+        if (!a || a.length < 3 || !a.every(isFin)) return 0;
+        const k = a[0] > 1 || a[1] > 1 || a[2] > 1 ? 1 / 255 : 1;
+        return [_c01(a[0] * k), _c01(a[1] * k), _c01(a[2] * k)];
+      };
+      const _wpN = (r) => {
+        if (!r) return null;
+        if (r.mono) return { m: 1 };
+        const c = (isA(r) ? r : r.colors || []).map(_n3).filter(Boolean);
+        while (c.length && c.length < 4) c.push(c[c.length - 1]);
+        return c.length ? { c } : null;
+      };
+      function computeHorizonUniforms(dark, presence, prism, surge, speed, spectrumCode, semanticCode, cp0, convMode) {
+        if (typeof cp0 === "boolean" && convMode === U) {
+          convMode = cp0;
+          cp0 = null;
+        }
+        const wp = _wpN(cp0) || _wp, isConv = convMode !== U ? !!convMode : _convMode;
+        const sp = surge > 1e-4 ? _c01(surge) : 0, cp = surge < -1e-4 ? _c01(-surge) : 0;
         const p1m = sp > 0 ? M.pow(1 - sp, 1.45) : cp > 0 ? M.pow(1 - cp, 1.35) : 1;
-        const sc = M.max(0, M.min(6, M.round(Number(spectrumCode) || 0))), semId = M.floor((Number(semanticCode) || 0) + 1e-3);
+        const sc = wp?.m ? 5 : clamp4(M.round(Number(spectrumCode) || 0), 0, 6), semId = M.floor((Number(semanticCode) || 0) + 1e-3);
         const bd = _H_BASE_D[sc] || _H_BASE_D[0], pd = _H_PRISM_D[sc] || _H_PRISM_D[0], ld = _H_LIGHT[sc] || _H_LIGHT[0];
         const semPair = (dark ? _H_SEM_D : _H_SEM_L)[semId < 1.5 ? 1 : semId < 2.5 ? 2 : 3];
-        return {
-          pre0: [sp > 0 ? M.sin(sp * M.PI) * (1 - 0.32 * sp) : cp > 0 ? M.sin(cp * M.PI) * (1 - 0.28 * cp) : 0, sp > 0 ? 1.15 * (1 - p1m) : cp > 0 ? 0.04 + 0.43 * (1 - p1m) : 0, cp > 0 ? 0.7 * p1m + 0.04 : 0, M.pow(M.max(0, M.min(1, presence)), 0.68)],
-          pre1: [semId, semId > 0.5 ? M.max(0, M.min(1, 1 - (semanticCode - semId) / 0.98)) : 0, sc === 5 ? prism * 0.28 : prism, 0.6 * (1 + 0.08 * (speed - 1))],
+        const hu = {
+          pre0: [sp > 0 ? M.sin(sp * M.PI) * (1 - 0.32 * sp) : cp > 0 ? M.sin(cp * M.PI) * (1 - 0.28 * cp) : 0, sp > 0 ? 1.15 * (1 - p1m) : cp > 0 ? 0.04 + 0.43 * (1 - p1m) : 0, cp > 0 ? 0.7 * p1m + 0.04 : 0, M.pow(_c01(presence), 0.68)],
+          pre1: [semId + (isConv ? 8 : 0), semId > 0.5 ? _c01(1 - (semanticCode - semId) / 0.98) : 0, sc === 5 ? prism * 0.28 : prism, 0.6 * (1 + 0.08 * (speed - 1))],
           modes: [bd[0], pd[0], ld[0], sc === 0 ? 1 : 0],
           baseA: bd[1],
           baseB: bd[2],
@@ -3619,6 +3656,22 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
           semA: semPair[0],
           semB: semPair[1]
         };
+        if (wp?.c) {
+          const cs = wp.c, a = cs[0], b = cs[1], c = cs[2], d = cs[3], mul = (v, k) => v.map((x) => M.min(1, x * k)), mw = (v, w) => v.map((x) => x + (1 - x) * w);
+          const lk = a[0] * 0.2126 + a[1] * 0.7152 + a[2] * 0.0722 > 0.76 ? 0.76 : 1;
+          hu.pre1[2] = M.max(prism, 0.36);
+          hu.modes = [1, 1, 4, 0];
+          hu.baseA = mul(a, 0.86);
+          hu.baseB = mul(b, 0.92);
+          hu.prismA = c;
+          hu.prismB = d;
+          hu.lightA = mul(a, lk);
+          hu.lightB = mul(b, lk);
+          hu.surgeLead = mw(a, 0.35);
+          hu.chimeLead = mw(d, 0.45);
+          hu.hotAnchor = mul(c, 0.72);
+        }
+        return hu;
       }
       function createBrandHorizonGLRenderer(canvas) {
         const gl = canvas?.getContext?.("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: false }) || null;
@@ -3655,7 +3708,7 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
         return {
           mode: "webgl2",
           build,
-          isContextLost: () => Boolean(gl.isContextLost?.()),
+          isContextLost: () => !!gl.isContextLost?.(),
           clear() {
             if (!prog || gl.isContextLost?.()) return;
             gl.viewport(0, 0, canvas.width, canvas.height);
@@ -3683,48 +3736,51 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
             u4(u.uPre1, hu.pre1);
             u4(u.uSpecModes, hu.modes);
             for (const k of _HG3) u3(u[_uCap(k)], hu[k]);
-            gl.clearColor(0, 0, 0, 0);
-            gl.clear(gl.COLOR_BUFFER_BIT);
-            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            glClearDraw(gl);
           },
           dispose(keep) {
-            free();
-            if (!keep) try {
-              gl.getExtension?.("WEBGL_lose_context")?.loseContext?.();
-            } catch {
-            }
+            glDispose(gl, free, keep);
           }
         };
       }
+      const _T2D_LA = [217, 119, 6, -37, -36, 3];
+      const _T2D_SEM = { 1: [[242, 184, 75, 8, 28, 47], _T2D_LA], 2: [[217, 88, 93, -41, -28, -25], [220, 38, 38, -62, -10, -8]], 3: [[80, 190, 147, 12, 8, 105], [5, 150, 105, -3, -18, 94]] };
+      const _T2D_SPC = { 5: [[158, 168, 185, 58, 56, 52], [68, 81, 102, 38, 40, 43]], 4: [[209, 139, 51, 33, 45, 24], _T2D_LA], 3: [[112, 92, 209, 69, 51, 36], [124, 58, 237, -45, 12, -8]], 2: [[49, 134, 255, 43, 64, -3], [37, 99, 235, -35, 33, -36]] };
       function sampleHorizonTone2D(spectrumCode, semanticCode, dark, phase, out) {
         const w = 0.5 + 0.5 * M.sin(phase * TAU);
-        const s = (r, g, b) => {
-          out[0] = r;
-          out[1] = g;
-          out[2] = b;
+        const ev = (t) => {
+          out[0] = t[0] + t[3] * w;
+          out[1] = t[1] + t[4] * w;
+          out[2] = t[2] + t[5] * w;
           return out;
         };
-        if (semanticCode === 1) return dark ? s(242 + 8 * w, 184 + 28 * w, 75 + 47 * w) : s(217 - 37 * w, 119 - 36 * w, 6 + 3 * w);
-        if (semanticCode === 2) return dark ? s(217 - 41 * w, 88 - 28 * w, 93 - 25 * w) : s(220 - 62 * w, 38 - 10 * w, 38 - 8 * w);
-        if (semanticCode >= 3) return dark ? s(80 + 12 * w, 190 + 8 * w, 147 + 105 * w) : s(5 - 3 * w, 150 - 18 * w, 105 + 94 * w);
+        const sk = semanticCode === 1 ? 1 : semanticCode === 2 ? 2 : semanticCode >= 3 ? 3 : 0;
+        if (sk) return ev(_T2D_SEM[sk][dark ? 0 : 1]);
+        if (_wp?.c) {
+          const f = (phase - M.floor(phase)) * 4, i = f | 0, u = f - i, a = _wp.c[i], b = _wp.c[i + 1 & 3];
+          const k = !dark && a[0] * 0.2126 + a[1] * 0.7152 + a[2] * 0.0722 > 0.76 ? 194 : 255;
+          for (let j = 0; j < 3; j++) out[j] = (a[j] + (b[j] - a[j]) * u) * k;
+          return out;
+        }
         if (spectrumCode === 6) return horizonPrismRgb(phase, out, 2);
-        if (spectrumCode === 5) return dark ? s(158 + 58 * w, 168 + 56 * w, 185 + 52 * w) : s(68 + 38 * w, 81 + 40 * w, 102 + 43 * w);
-        if (spectrumCode === 4) return dark ? s(209 + 33 * w, 139 + 45 * w, 51 + 24 * w) : s(217 - 37 * w, 119 - 36 * w, 6 + 3 * w);
-        if (spectrumCode === 3) return dark ? s(112 + 69 * w, 92 + 51 * w, 209 + 36 * w) : s(124 - 45 * w, 58 + 12 * w, 237 - 8 * w);
-        if (spectrumCode === 2) return dark ? s(49 + 43 * w, 134 + 64 * w, 255 - 3 * w) : s(37 - 35 * w, 99 + 33 * w, 235 - 36 * w);
-        if (spectrumCode === 1) return dark ? s(168 + 64 * w, 86 + 72 * w, 58 + 35 * w) : s(194 - 28 * w, 89 + 16 * w, 52 - 22 * w);
-        return horizonPrismRgb(phase, out, dark);
+        if (spectrumCode === 1) return dark ? horizonPrismRgb(phase, out, 3) : ev([194, 89, 52, -28, 16, -22]);
+        const st = _T2D_SPC[spectrumCode];
+        return st ? ev(st[dark ? 0 : 1]) : horizonPrismRgb(phase, out, dark);
       }
+      const _2D_SD = [92, 198, 252], _2D_SL = [37, 99, 235], _2D_CD = [214, 238, 255], _2D_CL = [2, 132, 199], _2D_LB = [46, 92, 235], _2D_DB = [32, 85, 202];
       function createBrandHorizon2DRenderer(canvas) {
         const ctx = canvas?.getContext?.("2d") || null;
         if (!ctx) return null;
         let image = null, pixels = null;
-        const prismRgb = [0, 0, 0], surgeRgb = [0, 0, 0], toneRgb = [0, 0, 0];
+        const prismRgb = [0, 0, 0], surgeRgb = [0, 0, 0], bC = [0, 0, 0], dC = [0, 0, 0];
         const ensureImage = (w, h2) => {
           if (!image || image.width !== w || image.height !== h2) {
             image = ctx.createImageData(w, h2);
             pixels = new Uint32Array(image.data.buffer);
           }
+        };
+        const mx3 = (a, b, t) => {
+          for (let j = 0; j < 3; j++) a[j] += (b[j] - a[j]) * t;
         };
         return {
           mode: "2d",
@@ -3738,120 +3794,111 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
               ctx.putImageData(image, 0, 0);
             }
           },
-          draw(w, h2, dpr, timeSec, dark, intensity, presence, reach = DEFAULT_HORIZON_AURA.reach, prism = 0, surge = 0, speed = 1, spectrumCode = 0, semanticCode = 0) {
+          draw(w, h2, dpr, tS, dk, it, pr, rch = DEFAULT_HORIZON_AURA.reach, pm = 0, sg = 0, spd = 1, sC = 0, seC = 0) {
             if (!w || !h2) return;
             ensureImage(w, h2);
             pixels.fill(0);
             const { max, min, sin, exp, pow, round, abs, floor, sqrt, log } = M;
-            const cl01 = (v) => max(0, min(1, v)), cl255 = (v) => round(min(255, max(0, v))) & 255;
-            const sTone = (dk, ph, out) => sampleHorizonTone2D(spectrumCode, semanticCode, dk, ph, out);
-            const rEff = max(0.01, reach), stretchScale = 1 + 0.08 * (speed - 1), surgeUp = max(0, surge);
-            const effPrism = spectrumCode === 5 ? prism * 0.28 : prism, hasPrism = effPrism > 1e-4, hasSurge = abs(surge) > 1e-4, customMode = spectrumCode > 0 || semanticCode > 0;
-            const dprS = max(0.5, dpr), cssW = w / dprS, cssH = h2 / dprS, step = max(1, round(dpr));
-            const effPresL = dark ? presence : pow(cl01(presence), 0.68), washGainL = dark ? 1 : 1.02 + 0.6 * cl01(intensity), darkBreathMod = dark ? 0.68 + 0.56 * cl01(intensity) : 1;
-            const sp0 = surge > 1e-4 ? min(1, surge) : 0, cp0 = surge < -1e-4 ? min(1, -surge) : 0;
-            const sEnv = sp0 ? sin(sp0 * M.PI) * (1 - 0.32 * sp0) : 0, fY0 = sp0 ? 1.15 * (1 - pow(1 - sp0, 1.45)) : 0;
-            const cEnv = cp0 ? sin(cp0 * M.PI) * (1 - 0.28 * cp0) : 0, p1c = cp0 ? pow(1 - cp0, 1.35) : 1, rR0 = 0.04 + 0.43 * (1 - p1c), sY0 = 0.7 * p1c + 0.04;
-            for (let py = 0; py < h2; py += step) {
-              const uvY = 1 - py / h2, yNorm = uvY / rEff;
-              if (yNorm > 1.48 + 0.25 * surgeUp) continue;
-              const persp = 1 / (0.55 + uvY), gyBase = cssH * log(0.55 + uvY);
-              for (let px = 0; px < w; px += step) {
-                const uvX = px / w, cssX = px / dprS, waveA = sin(uvX * 5.2 - timeSec * 0.68), waveB = sin(uvX * 8.6 + timeSec * 0.46 + 1.4);
-                const curtain = 0.5 + 0.32 * waveA + 0.18 * waveB, jut = (valueNoise(cssX / 220 + timeSec * 0.18, timeSec * 0.11) - 0.5) * 0.68 + (waveA * 0.65 + waveB * 0.35) * 0.24;
-                const hJut = max(0, yNorm + 0.25 * stretchScale * jut), edgeFade = uvX < 0.3 ? 0.35 + 0.65 * smooth(uvX / 0.3) : uvX > 0.7 ? 0.35 + 0.65 * smooth((1 - uvX) / 0.3) : 1;
-                const gVal = exp(-hJut * hJut * 4) * (0.76 + 0.42 * curtain) * edgeFade;
-                let field = dark ? min(1, gVal * 1.12 * darkBreathMod * presence) : min(1, gVal * 1.12);
-                if (!hasSurge && (dark ? field < 8e-3 : field * effPresL < 8e-3)) continue;
-                const mixSky = 0.5 + 0.5 * sin(uvX * 3.2 + timeSec * 0.48), pPhase = uvX * 1.18 - timeSec * 0.18 + 0.28 * valueNoise(uvX * 3.1 + 1.7, yNorm * 1.6 - timeSec * 0.12) + 0.14 * yNorm;
-                let baseR, baseG, baseB, dotR = 0, dotG = 0, dotB = 0;
-                if (dark) {
-                  if (customMode) {
-                    sTone(true, uvX * 0.8 + timeSec * 0.12, toneRgb);
-                    baseR = toneRgb[0];
-                    baseG = toneRgb[1];
-                    baseB = toneRgb[2];
-                  } else {
-                    baseR = 49 + 43 * mixSky;
-                    baseG = 134 + 64 * mixSky;
-                    baseB = 255 - 3 * mixSky;
+            const c255 = (v) => round(min(255, max(0, v))) & 255, sT = (d, p, o) => sampleHorizonTone2D(sC, seC, d, p, o);
+            const rE = max(0.01, rch), stS = 1 + 0.08 * (spd - 1), sUp = max(0, sg);
+            const eP = sC === 5 ? pm * 0.28 : pm, hP = eP > 1e-4, hS = abs(sg) > 1e-4, cM = sC > 0 || seC > 0 || !!_wp;
+            const dS = max(0.5, dpr), cW = w / dS, cH = h2 / dS, st = max(1, round(dpr));
+            const ePL = dk ? pr : pow(_c01(pr), 0.68), wGL = dk ? 1 : 1.02 + 0.6 * _c01(it), dBM = dk ? 0.68 + 0.56 * _c01(it) : 1;
+            const cv = dk && _convMode, foc = cv ? smooth((pr - 0.06) / 0.46) : 1, isP = sC === 0 && !_wp, wT = [1.14, 0.94, 0.66];
+            const sp0 = sg > 1e-4 ? min(1, sg) : 0, cp0 = sg < -1e-4 ? min(1, -sg) : 0;
+            const sE = sp0 ? sin(sp0 * M.PI) * (1 - 0.32 * sp0) : 0, fY0 = sp0 ? 1.15 * (1 - pow(1 - sp0, 1.45)) : 0;
+            const cE = cp0 ? sin(cp0 * M.PI) * (1 - 0.28 * cp0) : 0, p1c = cp0 ? pow(1 - cp0, 1.35) : 1, rR0 = 0.04 + 0.43 * (1 - p1c), sY0 = 0.7 * p1c + 0.04;
+            for (let py = 0; py < h2; py += st) {
+              const uY = 1 - py / h2, yN = uY / rE;
+              if (yN > 1.48 + 0.25 * sUp) continue;
+              const ps = 1 / (0.55 + uY), gB = cH * log(0.55 + uY);
+              for (let px = 0; px < w; px += st) {
+                const uX = px / w, cX0 = px / dS, wA = sin(uX * 5.2 - tS * 0.68), wB = sin(uX * 8.6 + tS * 0.46 + 1.4);
+                const ct = 0.5 + 0.32 * wA + 0.18 * wB, jt = (valueNoise(cX0 / 220 + tS * 0.18, tS * 0.11) - 0.5) * 0.68 + (wA * 0.65 + wB * 0.35) * 0.24;
+                const hJ = max(0, yN + 0.25 * stS * jt), eX = smooth(uX / (cv ? 0.16 : 0.3)) * (1 - smooth((uX - (cv ? 0.84 : 0.7)) / (cv ? 0.16 : 0.3)));
+                const xD = (abs(uX - 0.5) - 0.33) / 0.14, eFd = cv ? (0.56 + 0.44 * eX) * (1 + 0.16 * exp(-xD * xD)) : 0.35 + 0.65 * eX;
+                const gV = cv ? (0.76 * exp(-hJ * hJ * (2.75 + 0.7 * foc)) + 0.24 * exp(-hJ * 2.2)) * (0.78 + 0.4 * ct) * eFd : exp(-hJ * hJ * 4) * (0.76 + 0.42 * ct) * eFd;
+                let fd = dk ? min(1, gV * 1.12 * dBM * pr) : min(1, gV * 1.12);
+                if (!hS && (dk ? fd < 8e-3 : fd * ePL < 8e-3)) continue;
+                const mS = 0.5 + 0.5 * sin(uX * 3.2 + tS * 0.48), xEq = uX + 0.055 * sin(uX * TAU);
+                const pP = cv ? xEq * (isP ? 0.78 : 1.05) - tS * 0.11 + (isP ? 0.06 : 0) + 0.31 * valueNoise(uX * 2.5 + 1.7 + tS * 0.06, yN * 1.4 - tS * 0.1) + 0.24 * yN + 0.1 * jt : uX * 1.18 - tS * 0.18 + 0.28 * valueNoise(uX * 3.1 + 1.7, yN * 1.6 - tS * 0.12) + 0.14 * yN;
+                if (dk) {
+                  if (cM) sT(true, (cv ? xEq * 0.85 : uX * 0.8) + tS * 0.12, bC);
+                  else {
+                    bC[0] = 49 + 43 * mS;
+                    bC[1] = 134 + 64 * mS;
+                    bC[2] = 255 - 3 * mS;
                   }
                 } else {
-                  if (customMode) {
-                    sTone(false, pPhase, prismRgb);
-                    sTone(false, uvX * 0.5 + timeSec * 0.08, toneRgb);
+                  if (cM) {
+                    sT(false, pP, prismRgb);
+                    sT(false, uX * 0.5 + tS * 0.08, bC);
                   } else {
-                    horizonPrismRgb(pPhase, prismRgb, false);
-                    toneRgb[0] = 37 - 35 * mixSky;
-                    toneRgb[1] = 99 + 33 * mixSky;
-                    toneRgb[2] = 235 - 36 * mixSky;
+                    horizonPrismRgb(pP, prismRgb, false);
+                    bC[0] = 37 - 35 * mS;
+                    bC[1] = 99 + 33 * mS;
+                    bC[2] = 235 - 36 * mS;
                   }
-                  const causticsL = 0.48 + 0.52 * smooth((jut + 0.24) / 0.5), ep2 = customMode ? effPrism : prism, dW = min(0.94, (0.48 + 0.46 * ep2) * (0.58 + 0.42 * causticsL));
-                  baseR = toneRgb[0] + (prismRgb[0] - toneRgb[0]) * dW;
-                  baseG = toneRgb[1] + (prismRgb[1] - toneRgb[1]) * dW;
-                  baseB = toneRgb[2] + (prismRgb[2] - toneRgb[2]) * dW;
-                  const dm = min(0.9, 0.26 + ep2 * 0.64);
-                  dotR = (customMode ? toneRgb[0] * 0.86 : 32) * (1 - dm) + prismRgb[0] * 0.92 * dm;
-                  dotG = (customMode ? toneRgb[1] * 0.86 : 85) * (1 - dm) + prismRgb[1] * 0.92 * dm;
-                  dotB = (customMode ? toneRgb[2] * 0.86 : 202) * (1 - dm) + prismRgb[2] * 0.92 * dm;
+                  const cL = 0.48 + 0.52 * smooth((jt + 0.24) / 0.5), e2 = cM ? eP : pm, dW = min(0.94, (0.48 + 0.46 * e2) * (0.58 + 0.42 * cL)), dm = min(0.9, 0.26 + e2 * 0.64);
+                  for (let j = 0; j < 3; j++) {
+                    dC[j] = (cM ? bC[j] * 0.86 : _2D_DB[j]) * (1 - dm) + prismRgb[j] * 0.92 * dm;
+                    bC[j] += (prismRgb[j] - bC[j]) * dW;
+                  }
                 }
-                let dotBoost = 0;
-                if (hasPrism || hasSurge) {
-                  if (dark && hasPrism) {
-                    sTone(true, pPhase + 0.18, prismRgb);
-                    const wP = min(0.92, (0.35 + 0.65 * effPrism) * smooth((field - 0.04) / 0.32) * (1 - 0.18 * smooth((field - 0.72) / 0.27)) * (0.62 + 0.38 * smooth((jut + 0.24) / 0.5)));
-                    baseR += (prismRgb[0] - baseR) * wP;
-                    baseG += (prismRgb[1] - baseG) * wP;
-                    baseB += (prismRgb[2] - baseB) * wP;
+                let dBt = 0;
+                if (hP || hS) {
+                  if (dk && hP) {
+                    sT(true, cv ? pP : pP + 0.18, prismRgb);
+                    if (cv) {
+                      const bL = bC[0] * 0.2126 + bC[1] * 0.7152 + bC[2] * 0.0722, pM = smooth(eP);
+                      const wC = _c01((prismRgb[0] - max(prismRgb[2], isP ? prismRgb[1] * 0.82 : 0)) / 155) * smooth((pM - 0.04) / 0.48);
+                      for (let j = 0; j < 3; j++) bC[j] = (bC[j] + (bL * wT[j] - bC[j]) * wC) * (1 - pM) + prismRgb[j] * pM;
+                    } else mx3(bC, prismRgb, min(0.92, (0.35 + 0.65 * eP) * smooth((fd - 0.04) / 0.32) * (1 - 0.18 * smooth((fd - 0.72) / 0.27)) * (0.62 + 0.38 * smooth((jt + 0.24) / 0.5))));
                   }
                   if (sp0) {
-                    const xRel = (uvX - 0.5) * 2, xSpan = smooth(uvX / 0.22) * (1 - smooth((uvX - 0.78) / 0.22)), dy = yNorm - (fY0 - 0.15 * xRel * xRel + 0.06 * jut);
-                    const arc = (dy >= 0 ? exp(-dy * dy * 24) : exp(-dy * dy * 5.2)) * sEnv * xSpan;
-                    field = min(1, field + arc * 0.52 * (dark ? presence : 1));
-                    sTone(dark, pPhase + dy * 1.3 - sp0 * 0.35, surgeRgb);
-                    const wA = min(0.88, arc * 0.82);
-                    baseR += ((customMode ? surgeRgb[0] : dark ? 92 : 37) * 0.34 + surgeRgb[0] * 0.66 - baseR) * wA;
-                    baseG += ((customMode ? surgeRgb[1] : dark ? 198 : 99) * 0.34 + surgeRgb[1] * 0.66 - baseG) * wA;
-                    baseB += ((customMode ? surgeRgb[2] : dark ? 252 : 235) * 0.34 + surgeRgb[2] * 0.66 - baseB) * wA;
-                    dotBoost += arc * 0.58 * (dark ? presence : 1);
+                    const xR = (uX - 0.5) * 2, xS = smooth(uX / 0.22) * (1 - smooth((uX - 0.78) / 0.22)), dy = yN - (fY0 - 0.15 * xR * xR + 0.06 * jt);
+                    const ar = (dy >= 0 ? exp(-dy * dy * 24) : exp(-dy * dy * 5.2)) * sE * xS;
+                    fd = min(1, fd + ar * 0.52 * (dk ? pr : 1));
+                    sT(dk, pP + dy * 1.3 - sp0 * 0.35, surgeRgb);
+                    const wA0 = min(0.88, ar * 0.82), sb = dk ? _2D_SD : _2D_SL;
+                    for (let j = 0; j < 3; j++) bC[j] += ((cM ? surgeRgb[j] : sb[j]) * 0.34 + surgeRgb[j] * 0.66 - bC[j]) * wA0;
+                    dBt += ar * 0.58 * (dk ? pr : 1);
                   } else if (cp0) {
-                    const rx = abs(uvX - 0.5), dr = (rx - rR0) / 0.135, dsy = yNorm - sY0;
-                    const chime = (exp(-dr * dr) + 0.32 * (1 - cp0) * expClamp(rx * rx * 18)) * exp(-dsy * dsy * 13.5) * (1 - smooth((yNorm - 1.05) / 0.3)) * cEnv;
-                    field = min(1, field + chime * 0.46 * (dark ? presence : 1));
-                    sTone(dark, uvX * 1.5 + rx * 2 - cp0 * 0.35, surgeRgb);
-                    const wC = min(0.88, chime * 0.84);
-                    baseR += ((customMode ? surgeRgb[0] : dark ? 214 * 0.78 + surgeRgb[0] * 0.22 : 2 * 0.55 + surgeRgb[0] * 0.45) - baseR) * wC;
-                    baseG += ((customMode ? surgeRgb[1] : dark ? 238 * 0.78 + surgeRgb[1] * 0.22 : 132 * 0.55 + surgeRgb[1] * 0.45) - baseG) * wC;
-                    baseB += ((customMode ? surgeRgb[2] : dark ? 255 * 0.78 + surgeRgb[2] * 0.22 : 199 * 0.55 + surgeRgb[2] * 0.45) - baseB) * wC;
-                    dotBoost += chime * 0.42 * (dark ? presence : 1);
+                    const rx = abs(uX - 0.5), dr = (rx - rR0) / 0.135, dsy = yN - sY0;
+                    const ch = (exp(-dr * dr) + 0.32 * (1 - cp0) * expClamp(rx * rx * 18)) * exp(-dsy * dsy * 13.5) * (1 - smooth((yN - 1.05) / 0.3)) * cE;
+                    fd = min(1, fd + ch * 0.46 * (dk ? pr : 1));
+                    sT(dk, uX * 1.5 + rx * 2 - cp0 * 0.35, surgeRgb);
+                    const wC0 = min(0.88, ch * 0.84), cb = dk ? _2D_CD : _2D_CL, cw = dk ? 0.78 : 0.55;
+                    for (let j = 0; j < 3; j++) bC[j] += ((cM ? surgeRgb[j] : cb[j] * cw + surgeRgb[j] * (1 - cw)) - bC[j]) * wC0;
+                    dBt += ch * 0.42 * (dk ? pr : 1);
                   }
                 }
-                if (dark ? field < 8e-3 : field * effPresL < 8e-3) continue;
-                const gx = (cssX - cssW * 0.5) * persp, gy = gyBase + 10 * sin(gx * 7e-3 + timeSec * 0.42) - timeSec * 1.4;
-                const cX = gx / 7 - floor(gx / 7) - 0.5, cY = gy / 7 - floor(gy / 7) - 0.5, dist = sqrt(cX * cX + cY * cY);
-                const band = min(1, smooth((field - 0.25) / 0.25) * (1 - smooth((field - 0.72) / 0.26)) + dotBoost);
-                let fillA, dotA, R, G2, B;
-                if (dark) {
-                  dotA = dist < 0.26 ? (1 - smooth((dist - 0.12) / 0.14)) * band * 0.65 : 0;
-                  fillA = field * 0.48;
-                  const dL = spectrumCode === 5 ? 36 : 56;
-                  R = cl255(baseR + dotA * (spectrumCode === 5 ? 36 : 72));
-                  G2 = cl255(baseG + dotA * dL);
-                  B = cl255(baseB + dotA * (spectrumCode === 5 ? 38 : 24));
+                if (dk ? fd < 8e-3 : fd * ePL < 8e-3) continue;
+                const gx = (cX0 - cW * 0.5) * ps, gy = gB + 10 * sin(gx * 7e-3 + tS * 0.42) - tS * 1.4;
+                const cX = gx / 7 - floor(gx / 7) - 0.5, cY = gy / 7 - floor(gy / 7) - 0.5, dt0 = sqrt(cX * cX + cY * cY);
+                const bd = min(1, smooth((fd - 0.25) / 0.25) * (1 - smooth((fd - 0.72) / 0.26)) + dBt);
+                let fA, dA, R, G, B;
+                if (dk) {
+                  dA = dt0 < 0.26 ? (1 - smooth((dt0 - 0.12) / 0.14)) * bd * 0.65 : 0;
+                  fA = fd * 0.48;
+                  const dL = sC === 5 ? 36 : 56;
+                  R = c255(bC[0] + dA * (sC === 5 ? 36 : 72));
+                  G = c255(bC[1] + dA * dL);
+                  B = c255(bC[2] + dA * (sC === 5 ? 38 : 24));
                 } else {
-                  fillA = min(0.84, field * 0.66 * washGainL * effPresL);
-                  dotA = dist < 0.24 ? min(0.88, (1 - smooth((dist - 0.14) / 0.1)) * band * (0.52 + 0.44 * sqrt(fillA)) * effPresL) : 0;
-                  const hL = 0.24 * smooth((field - 0.65) / 0.35), compA = fillA + dotA * (1 - fillA);
-                  if (compA <= 2e-3) continue;
-                  const wF = fillA * (1 - dotA) / compA, wD = dotA / compA;
-                  R = cl255((baseR * (1 - hL) + (customMode ? baseR * 0.85 : 46) * hL) * wF + dotR * wD);
-                  G2 = cl255((baseG * (1 - hL) + (customMode ? baseG * 0.85 : 92) * hL) * wF + dotG * wD);
-                  B = cl255((baseB * (1 - hL) + (customMode ? baseB * 0.85 : 235) * hL) * wF + dotB * wD);
+                  fA = min(0.84, fd * 0.66 * wGL * ePL);
+                  dA = dt0 < 0.24 ? min(0.88, (1 - smooth((dt0 - 0.14) / 0.1)) * bd * (0.52 + 0.44 * sqrt(fA)) * ePL) : 0;
+                  const hL = 0.24 * smooth((fd - 0.65) / 0.35), cA = fA + dA * (1 - fA);
+                  if (cA <= 2e-3) continue;
+                  const wF = fA * (1 - dA) / cA, wD = dA / cA, c3 = (j) => c255((bC[j] * (1 - hL) + (cM ? bC[j] * 0.85 : _2D_LB[j]) * hL) * wF + dC[j] * wD);
+                  R = c3(0);
+                  G = c3(1);
+                  B = c3(2);
                 }
-                const A = round(cl01(fillA + dotA * (1 - fillA)) * 255) & 255;
+                const A = round(_c01(fA + dA * (1 - fA)) * 255) & 255;
                 if (A === 0) continue;
-                const packed = LITTLE_ENDIAN ? (A << 24 | B << 16 | G2 << 8 | R) >>> 0 : (R << 24 | G2 << 16 | B << 8 | A) >>> 0;
-                for (let sy = 0; sy < step && py + sy < h2; sy++) for (let sx = 0, ro = (py + sy) * w + px; sx < step && px + sx < w; sx++) pixels[ro + sx] = packed;
+                const pk = LITTLE_ENDIAN ? (A << 24 | B << 16 | G << 8 | R) >>> 0 : (R << 24 | G << 16 | B << 8 | A) >>> 0;
+                for (let sy = 0; sy < st && py + sy < h2; sy++) for (let sx = 0, ro = (py + sy) * w + px; sx < st && px + sx < w; sx++) pixels[ro + sx] = pk;
               }
             }
             ctx.putImageData(image, 0, 0);
@@ -3862,51 +3909,58 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
       }
       const expClamp = (v) => v > 40 ? 0 : M.exp(-v);
       function parseAmbientScale(raw) {
-        if (raw === null || raw === void 0 || raw === "") return 1;
+        if (raw == null || raw === "") return 1;
         const n = Number(raw);
-        return !Number.isFinite(n) ? 1 : n <= 0 ? 0 : M.max(0, M.min(1, n > 1 ? n / 100 : n));
+        return !isFin(n) ? 1 : _c01(n > 1 ? n / 100 : n);
       }
       function mountBrandHorizonGlow(canvas, opts = {}) {
         if (!canvas) {
+          const N = () => {
+          }, F0 = () => false, dA = () => ({ ...DEFAULT_HORIZON_AURA });
           return {
             mode: "none",
-            resize() {
-            },
-            invalidate() {
-            },
-            clear() {
-            },
-            draw() {
-            },
-            dispose() {
-            },
-            setAuraParams: () => ({ ...DEFAULT_HORIZON_AURA }),
-            getAuraParams: () => ({ ...DEFAULT_HORIZON_AURA }),
+            resize: N,
+            invalidate: N,
+            clear: N,
+            draw: N,
+            dispose: N,
+            setAuraParams: dA,
+            getAuraParams: dA,
             getExtendedState: () => ({ ...DEFAULT_HORIZON_AURA, spectrum: "default", semantic: "none", ambientIntensity: 1, sleeping: true }),
-            drawStaticSnapshot: () => false,
+            drawStaticSnapshot: F0,
             isSleeping: () => true,
-            isContextLost: () => false
+            isContextLost: F0
           };
         }
-        const extRen = opts.externalRenderer || null;
+        const extRen = opts.externalRenderer || null, cf = clampFinite, mx = M.max, mn = M.min;
         const ren = pickRen(canvas, opts, () => createBrandHorizonGLRenderer(canvas), () => createBrandHorizon2DRenderer(canvas));
-        let cssW = M.max(0, Number(opts.width ?? canvas.clientWidth ?? 0)), cssH = M.max(0, Number(opts.height ?? canvas.clientHeight ?? 0));
+        const MAX_GLOW_BACKING_PIXELS = 460800;
+        const isConvGlow = opts.conv !== U ? !!opts.conv : /\bag-cs-conv-glow\b/.test(String(canvas.className || ""));
+        let cssW = mx(0, Number(opts.width ?? canvas.clientWidth ?? 0)), cssH = mx(0, Number(opts.height ?? canvas.clientHeight ?? 0));
         const maxDpr = extRen ? 2 : 1.75;
-        let dpr = M.max(0.5, M.min(maxDpr, Number(opts.dpr || 1)));
+        const capGlowDpr = (nw, nh, rawD) => {
+          let nd = mx(0.5, mn(maxDpr, Number(rawD || 1)));
+          if (!extRen && isConvGlow && ren?.mode === "webgl2" && nw > 0 && nh > 0) {
+            const area = nw * nd * nh * nd;
+            if (area > MAX_GLOW_BACKING_PIXELS) nd = mx(0.5, M.floor(nd * M.sqrt(MAX_GLOW_BACKING_PIXELS / area) * 1e3) / 1e3);
+          }
+          return nd;
+        };
+        let dpr = capGlowDpr(cssW, cssH, opts.dpr || 1);
         const bAura = {
-          reach: clampFinite(opts.reach, DEFAULT_HORIZON_AURA.reach, 0.05, 1),
-          prism: clampFinite(opts.prism, DEFAULT_HORIZON_AURA.prism, 0, 1),
-          surge: clampFinite(opts.surge, DEFAULT_HORIZON_AURA.surge, -1, 1),
-          speed: clampFinite(opts.speed, DEFAULT_HORIZON_AURA.speed, 0, 3)
+          reach: cf(opts.reach, DEFAULT_HORIZON_AURA.reach, 0.05, 1),
+          prism: cf(opts.prism, DEFAULT_HORIZON_AURA.prism, 0, 1),
+          surge: cf(opts.surge, DEFAULT_HORIZON_AURA.surge, -1, 1),
+          speed: cf(opts.speed, DEFAULT_HORIZON_AURA.speed, 0, 3)
         };
         const aAura = { ...bAura };
-        let bSpec = opts.spectrum !== void 0 ? String(opts.spectrum) : opts.accent !== void 0 ? String(opts.accent) : null;
-        let bSem = opts.semantic !== void 0 ? String(opts.semantic) : "none", bAmb = clampFinite(opts.ambientIntensity, 1, 0, 1);
+        let bSpec = opts.spectrum !== U ? String(opts.spectrum) : opts.accent !== U ? String(opts.accent) : null;
+        let bSem = opts.semantic !== U ? String(opts.semantic) : "none", bAmb = cf(opts.ambientIntensity, 1, 0, 1);
         let aSpec = bSpec || "default", aSem = bSem, aAmb = bAmb;
-        let hasCust = Boolean(extRen) || opts.reach !== void 0 || opts.prism !== void 0 || opts.surge !== void 0 || opts.speed !== void 0;
+        let hasCust = !!extRen || opts.reach !== U || opts.prism !== U || opts.surge !== U || opts.speed !== U;
         let startMs = null, lastClk = null, lastRaw = null, flowSec = 0, lastDraw = -Infinity;
-        let lDark = null, lStr = -1, lReach = -1, lPrism = -1, lSurge = -9, lSpeed = -1;
-        let lSpec = -1, lSem = -1, semMix = 0, holdSem = 0, clrZ = false, stale = true, slp = false;
+        let lDark = null, lStr = -1, lReach = -1, lPrism = -1, lSurge = -9, lSpeed = -1, lConv = null;
+        let lSpec = -1, lSem = -1, lPal = "", semMix = 0, holdSem = 0, clrZ = false, stale = true, slp = false;
         const onCL = (e) => {
           e?.preventDefault?.();
           try {
@@ -3926,8 +3980,8 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
           canvas.addEventListener("webglcontextrestored", onCR);
         }
         function syncSize(w, h2, ndIn) {
-          const nw = M.max(0, M.round(Number(w || 0))), nh = M.max(0, M.round(Number(h2 || 0)));
-          const nd = M.max(0.5, M.min(maxDpr, Number(ndIn || dpr || 1)));
+          const nw = mx(0, M.round(Number(w || 0))), nh = mx(0, M.round(Number(h2 || 0)));
+          const nd = capGlowDpr(nw, nh, ndIn || dpr || 1);
           if (extRen) {
             if (extRen.resize(nw, nh, nd)) {
               cssW = nw;
@@ -3938,7 +3992,7 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
             }
             return;
           }
-          const pw = M.max(1, M.round(nw * nd)), ph = M.max(1, M.round(nh * nd));
+          const pw = mx(1, M.round(nw * nd)), ph = mx(1, M.round(nh * nd));
           if (nw !== cssW || nh !== cssH || nd !== dpr || canvas.width !== pw || canvas.height !== ph) {
             cssW = nw;
             cssH = nh;
@@ -3959,15 +4013,14 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
             bSem = aSem = "none";
             bAmb = aAmb = 1;
             aSpec = "default";
-            hasCust = Boolean(extRen);
+            hasCust = !!extRen;
           } else {
-            if (ex.reach !== void 0) bAura.reach = clampFinite(ex.reach, bAura.reach, 0.05, 1);
-            if (ex.prism !== void 0) bAura.prism = clampFinite(ex.prism, bAura.prism, 0, 1);
-            if (ex.surge !== void 0) bAura.surge = clampFinite(ex.surge, bAura.surge, -1, 1);
-            if (ex.speed !== void 0) bAura.speed = clampFinite(ex.speed, bAura.speed, 0, 3);
-            if (ex.spectrum !== void 0 || ex.accent !== void 0) bSpec = aSpec = String(ex.spectrum ?? ex.accent);
-            if (ex.semantic !== void 0) bSem = aSem = String(ex.semantic);
-            if (ex.ambientIntensity !== void 0) bAmb = aAmb = clampFinite(ex.ambientIntensity, bAmb, 0, 1);
+            for (const k of ["reach", "prism", "surge", "speed"]) {
+              if (ex[k] !== U) bAura[k] = cf(ex[k], bAura[k], k === "surge" ? -1 : k === "reach" ? 0.05 : 0, k === "speed" ? 3 : 1);
+            }
+            if (ex.spectrum !== U || ex.accent !== U) bSpec = aSpec = String(ex.spectrum ?? ex.accent);
+            if (ex.semantic !== U) bSem = aSem = String(ex.semantic);
+            if (ex.ambientIntensity !== U) bAmb = aAmb = cf(ex.ambientIntensity, bAmb, 0, 1);
             hasCust = true;
           }
           Object.assign(aAura, bAura);
@@ -3993,34 +4046,33 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
           const isObj = typeof arg1 === "object" && arg1 !== null;
           let still = fStatic, dark = true, rawS = 1, ex = null;
           if (isObj) {
-            still = fStatic || Boolean(arg1.still || arg1.staticSnapshot);
+            still = fStatic || !!(arg1.still || arg1.staticSnapshot);
             dark = arg1.dark !== false;
             rawS = arg1.strength ?? arg1.prismStrength ?? 1;
             const nest = sArg && typeof sArg === "object" ? sArg : arg1.extra && typeof arg1.extra === "object" ? arg1.extra : null;
-            if (nest || arg1.reach !== void 0 || arg1.prism !== void 0 || arg1.surge !== void 0 || arg1.speed !== void 0 || arg1.spectrum !== void 0 || arg1.accent !== void 0 || arg1.semantic !== void 0 || arg1.ambientIntensity !== void 0 || arg1.continuous !== void 0) {
+            if (nest || "reach,prism,surge,speed,spectrum,accent,semantic,ambientIntensity,continuous,wpPalette,conv".split(",").some((k) => arg1[k] !== U)) {
               ex = nest ? { ...arg1, ...nest } : arg1;
             }
           } else {
             dark = arg1 !== false;
             rawS = sArg ?? 1;
             ex = exArg && typeof exArg === "object" ? exArg : null;
-            still = fStatic || Boolean(ex && (ex.still || ex.staticSnapshot));
+            still = fStatic || !!(ex && (ex.still || ex.staticSnapshot));
           }
-          const amb = ex && ex.ambientIntensity !== void 0 ? clampFinite(ex.ambientIntensity, bAmb, 0, 1) : bAmb;
+          const amb = ex && ex.ambientIntensity !== U ? cf(ex.ambientIntensity, bAmb, 0, 1) : bAmb;
           aAmb = amb;
-          const str = clampFinite(rawS, 1, 0, 1) * amb;
+          const str = cf(rawS, 1, 0, 1) * amb;
           if (amb <= 0 || fStatic && str <= 0) {
             if (!clrZ) clearCv();
             else slp = true;
             return false;
           }
-          const reach = ex?.reach !== void 0 ? clampFinite(ex.reach, bAura.reach, 0.05, 1) : bAura.reach;
-          const prism = ex?.prism !== void 0 ? clampFinite(ex.prism, bAura.prism, 0, 1) : bAura.prism;
-          const surge = ex?.surge !== void 0 ? clampFinite(ex.surge, bAura.surge, -1, 1) : bAura.surge;
-          const speed = ex?.speed !== void 0 ? clampFinite(ex.speed, bAura.speed, 0, 3) : bAura.speed;
-          const rawSp = ex && (ex.spectrum !== void 0 || ex.accent !== void 0) ? ex.spectrum ?? ex.accent : bSpec;
-          const specC = rawSp != null ? resolveHorizonSpectrumCode(rawSp) : detectHostSpectrumCode(canvas, dark);
-          const rawSem = ex?.semantic !== void 0 ? ex.semantic : bSem, semC = resolveHorizonSemanticCode(rawSem);
+          const ga = (k, lo, hi) => ex?.[k] !== U ? cf(ex[k], bAura[k], lo, hi) : bAura[k];
+          const reach = ga("reach", 0.05, 1), prism = ga("prism", 0, 1), surge = ga("surge", -1, 1), speed = ga("speed", 0, 3);
+          const wp = _wpN(ex?.wpPalette), pk = wp ? String(ex.wpPaletteKey || (wp.m ? "m" : wp.c[0])) : "";
+          const rawSp = ex && (ex.spectrum !== U || ex.accent !== U) ? ex.spectrum ?? ex.accent : bSpec;
+          const specC = wp?.m ? 5 : rawSp != null ? resolveHorizonSpectrumCode(rawSp) : detectHostSpectrumCode(canvas, dark);
+          const rawSem = ex?.semantic !== U ? ex.semantic : bSem, semC = resolveHorizonSemanticCode(rawSem);
           aAura.reach = reach;
           aAura.prism = prism;
           aAura.surge = surge;
@@ -4028,14 +4080,15 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
           aSpec = rawSp || (specC === 1 ? "warm" : "default");
           aSem = String(rawSem || "none");
           const rawNow = Number(nowIn || 0);
-          const inSec = !extRen && (Boolean(ex?.timeUnit === "sec") || !isObj && lastRaw !== null && rawNow > 0 && rawNow < 1e4 && M.abs(rawNow - lastRaw) > 0 && M.abs(rawNow - lastRaw) < 0.5);
+          const inSec = !extRen && (ex?.timeUnit === "sec" || !isObj && lastRaw !== null && rawNow > 0 && rawNow < 1e4 && M.abs(rawNow - lastRaw) > 0 && M.abs(rawNow - lastRaw) < 0.5);
           lastRaw = rawNow;
           const nowMs = inSec ? rawNow * 1e3 : rawNow;
           if (startMs === null) startMs = nowMs;
-          const ext = Boolean(ex) || hasCust, realSec = still ? 0 : M.max(0, (nowMs - startMs) / 1e3);
-          const ramp = still || fStatic || ext ? 1 : -(M.cos(M.PI * M.min(1, M.max(0, realSec / 1.4))) - 1) * 0.5;
-          const baseP = M.max(0.22, ramp);
-          const dirty = fStatic || dark !== lDark || specC !== lSpec || semC !== lSem || M.abs((semC > 0 ? 1 : 0) - semMix) > 5e-3 || M.abs(str - lStr) >= 5e-3 || M.abs(reach - lReach) >= 2e-3 || M.abs(prism - lPrism) >= 2e-3 || M.abs(surge - lSurge) >= 1e-3 || M.abs(speed - lSpeed) >= 5e-3;
+          const ext = !!ex || hasCust, realSec = still ? 0 : mx(0, (nowMs - startMs) / 1e3);
+          const ramp = still || fStatic || ext ? 1 : -(M.cos(M.PI * _c01(realSec / 1.4)) - 1) * 0.5;
+          const baseP = mx(0.22, ramp);
+          const isConv = ex?.conv !== U ? !!ex.conv : opts.conv !== U ? !!opts.conv : /\bag-cs-conv-glow\b/.test(String(canvas.className || ""));
+          const dirty = fStatic || dark !== lDark || isConv !== lConv || specC !== lSpec || semC !== lSem || pk !== lPal || M.abs((semC > 0 ? 1 : 0) - semMix) > 5e-3 || M.abs(str - lStr) >= 5e-3 || M.abs(reach - lReach) >= 2e-3 || M.abs(prism - lPrism) >= 2e-3 || M.abs(surge - lSurge) >= 1e-3 || M.abs(speed - lSpeed) >= 5e-3;
           const gap = ren.mode === "webgl2" || extRen ? 0 : ext ? 14 : baseP < 1 ? 33 : 42;
           if (!extRen && !stale && !dirty && (still || gap > 0 && M.abs(nowMs - lastDraw) < gap)) {
             if (fStatic) slp = true;
@@ -4052,10 +4105,10 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
           } else {
             slp = false;
             if (lastClk === null || nowMs < lastClk) {
-              if (lastClk === null && !extRen) flowSec = M.min(2.4, realSec * speed);
+              if (lastClk === null && !extRen) flowSec = mn(2.4, realSec * speed);
               lastClk = nowMs;
             } else {
-              dt = M.min(0.35, M.max(0, (nowMs - lastClk) / 1e3));
+              dt = mn(0.35, mx(0, (nowMs - lastClk) / 1e3));
               lastClk = nowMs;
               flowSec += dt * speed;
             }
@@ -4064,17 +4117,26 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
           if (fStatic || still) semMix = semC > 0 ? 1 : 0;
           else {
             const tgt = semC > 0 ? 1 : 0;
-            semMix += (tgt - semMix) * M.min(1, M.max(0.04, dt / 0.45));
+            semMix += (tgt - semMix) * mn(1, mx(0.04, dt / 0.45));
             if (M.abs(tgt - semMix) < 0.01) semMix = tgt;
           }
           const effSem = holdSem > 0 && semMix > 5e-3 ? holdSem + (1 - semMix) * 0.98 : 0;
           const breath = fStatic ? 0.64 : still ? 0.58 : 0.46 + 0.24 * M.sin(flowSec * 1.15) + 0.06 * M.sin(flowSec * 2.05 + 0.9);
           const inten = !ext && str >= 0.999 ? breath * (0.2 + 0.8 * str) : breath * (0.55 + 0.45 * str);
           const pres = baseP * (str <= 0 ? 0 : str >= 0.999 ? 1 : M.pow(str, 0.78));
-          ren.draw(canvas.width || 0, canvas.height || 0, dpr, 12 + flowSec, dark, inten, pres, reach, prism, surge, speed, specC, effSem, { still: Boolean(still), continuous: Boolean(ex?.continuous) });
+          const pWp = _wp, pCv = _convMode;
+          _wp = wp;
+          _convMode = isConv;
+          try {
+            ren.draw(canvas.width || 0, canvas.height || 0, dpr, 12 + flowSec, dark, inten, pres, reach, prism, surge, speed, specC, effSem, { still: !!still, continuous: !!ex?.continuous });
+          } finally {
+            _wp = pWp;
+            _convMode = pCv;
+          }
           clrZ = stale = false;
           lastDraw = nowMs;
           lDark = dark;
+          lConv = isConv;
           lStr = str;
           lReach = reach;
           lPrism = prism;
@@ -4082,11 +4144,12 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
           lSpeed = speed;
           lSpec = specC;
           lSem = semC;
+          lPal = pk;
           return true;
         }
         return {
           mode: ren ? ren.mode : "none",
-          isContextLost: () => Boolean(ren?.isContextLost?.()),
+          isContextLost: () => !!ren?.isContextLost?.(),
           getBufferSize: () => ren?.getBufferSize ? ren.getBufferSize() : { width: canvas.width || 0, height: canvas.height || 0, dpr },
           releaseBackingStore() {
             stale = true;
@@ -4100,8 +4163,8 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
           clear: clearCv,
           setAuraParams,
           getAuraParams: () => ({ ...aAura }),
-          getExtendedState: () => ({ ...aAura, spectrum: aSpec, semantic: aSem, ambientIntensity: aAmb, sleeping: slp || Boolean(ren?.isSleeping?.()) }),
-          isSleeping: () => slp || Boolean(ren?.isSleeping?.()),
+          getExtendedState: () => ({ ...aAura, spectrum: aSpec, semantic: aSem, ambientIntensity: aAmb, sleeping: slp || !!ren?.isSleeping?.() }),
+          isSleeping: () => slp || !!ren?.isSleeping?.(),
           draw: (n, a = {}, s, e) => renderIn(n, a, s, e, false),
           drawStaticSnapshot: (n, a = {}, s, e) => {
             stale = true;
@@ -4167,7 +4230,7 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
 var require_dual_mascot_rig = __commonJS({
   "src/vendor/dual-mascot-rig.cjs"(exports, module2) {
     (function(root, factory) {
-      const api = factory();
+      const api = factory(root);
       if (typeof module2 === "object" && module2.exports) {
         module2.exports = api;
       } else {
@@ -4177,7 +4240,7 @@ var require_dual_mascot_rig = __commonJS({
           window.__agPrismMascotArt = api.mascotArt;
         }
       }
-    })(typeof globalThis !== "undefined" ? globalThis : window, function() {
+    })(typeof globalThis !== "undefined" ? globalThis : window, function(G) {
       "use strict";
       const PX = 3;
       const TICK = 100;
@@ -4218,8 +4281,7 @@ var require_dual_mascot_rig = __commonJS({
           return [k, v.split(";")];
         })
       );
-      const HABITAT_LIGHT_STYLE_ID = "facet-mascot-habitat-css";
-      const DOZING_ATTR = "data-facet-mascot-dozing";
+      const HABITAT_LIGHT_STYLE_ID = "opd-mascot-habitat-css";
       const HABITAT_MODES = Object.freeze("lamp,lantern,candle,campfire,crystal,starjar,cactus,hourglass,coffee,books,vinyl".split(","));
       const HABITAT_LIGHT_KIND = Object.freeze({ lamp: "warm", lantern: "warm", candle: "warm", campfire: "warm", crystal: "prism", starjar: "prism" });
       const HABITAT_POOLS = Object.freeze({
@@ -4237,11 +4299,10 @@ var require_dual_mascot_rig = __commonJS({
       };
       const HABITAT_LIGHT_CSS = (() => {
         const H = ".ag-v2-habitat-prop", L = H + "[data-habitat-light]", W = H + '[data-habitat-light="warm"]', P = H + '[data-habitat-light="prism"]';
-        const S = ".facet-mascot-stage", LT = S + '[data-facet-scheme="light"]';
-        const sleepingLight = S + "[" + DOZING_ATTR + "] " + L;
+        const S = ".opd-mascot-stage", LT = S + '[data-opd-scheme="light"]', Z = S + "[data-opd-mascot-dozing]";
         const cv = (k, o = 0) => "--ag-prism-hc0:" + RIM_PALS[k][o] + ";--ag-prism-hc1:" + RIM_PALS[k][o + 1];
         const rg = (c, a) => "rgba(var(--ag-prism-hc" + c + ")," + (a === 0 ? "0" : "var(--ag-prism-" + a + ")") + ")";
-        return H + "{position:absolute;overflow:visible;pointer-events:none!important}" + L + "{--ag-prism-ha0:.32;--ag-prism-ha1:.15;--ag-prism-ha2:.048;--ag-prism-ga0:.26;--ag-prism-ga1:.1;--ag-prism-hd:4.8s}" + L + "::before," + L + '::after{content:"";position:absolute;left:50%;pointer-events:none!important;z-index:-1;will-change:opacity;animation:ag-prism-hab-breath var(--ag-prism-hd) ease-in-out infinite}' + L + "::before{top:38%;width:48px;height:46px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle closest-side at 50% 50%," + rg(0, "ha0") + " 0%," + rg(0, "ha1") + " 34%," + rg(1, "ha2") + " 62%," + rg(1, 0) + " 90%)}" + L + "::after{bottom:3px;width:58px;height:8px;transform:translateX(-50%);background:radial-gradient(ellipse closest-side at 50% 50%," + rg(0, "ga0") + " 0%," + rg(1, "ga1") + " 44%," + rg(1, 0) + " 82%)}" + W + "{" + cv("amber") + "}" + H + ':is([data-habitat-mode="candle"],[data-habitat-mode="campfire"]){--ag-prism-hd:4.3s}' + P + "{" + cv("default") + ";--ag-prism-hd:5.2s}" + "cobalt,iris,amber,mono".split(",").map((k) => S + '[data-facet-accent="' + k + '"] ' + P + "{" + cv(k) + "}" + LT + '[data-facet-accent="' + k + '"] ' + P + "{" + cv(k, 2) + "}").join("") + S + '[data-facet-palette="warm"]:not([data-facet-accent="cobalt"],[data-facet-accent="iris"],[data-facet-accent="amber"],[data-facet-accent="mono"]) ' + P + "{" + cv("warm") + "}" + LT + " " + L + "{--ag-prism-ha0:.16;--ag-prism-ha1:.065;--ag-prism-ha2:.02;--ag-prism-ga0:.12;--ag-prism-ga1:.04}" + LT + " " + W + "{" + cv("amber", 2) + "}" + LT + " " + P + "{" + cv("default", 2) + "}@keyframes ag-prism-hab-breath{0%,100%{opacity:.78}50%{opacity:1}}" + sleepingLight + "::before," + sleepingLight + "::after{animation-play-state:paused}@media (prefers-reduced-motion:reduce){" + L + "::before," + L + "::after{animation:none!important;opacity:.86}}";
+        return H + "{position:absolute;overflow:visible;pointer-events:none!important}" + L + "{--ag-prism-ha0:.32;--ag-prism-ha1:.15;--ag-prism-ha2:.048;--ag-prism-ga0:.26;--ag-prism-ga1:.1;--ag-prism-hd:4.8s}" + L + "::before," + L + '::after{content:"";position:absolute;left:50%;pointer-events:none!important;z-index:-1;will-change:opacity;animation:ag-prism-hab-breath var(--ag-prism-hd) ease-in-out infinite}' + L + "::before{top:38%;width:48px;height:46px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle closest-side at 50% 50%," + rg(0, "ha0") + " 0%," + rg(0, "ha1") + " 34%," + rg(1, "ha2") + " 62%," + rg(1, 0) + " 90%)}" + L + "::after{bottom:3px;width:58px;height:8px;transform:translateX(-50%);background:radial-gradient(ellipse closest-side at 50% 50%," + rg(0, "ga0") + " 0%," + rg(1, "ga1") + " 44%," + rg(1, 0) + " 82%)}" + W + "{" + cv("amber") + "}" + H + ':is([data-habitat-mode="candle"],[data-habitat-mode="campfire"]){--ag-prism-hd:4.3s}' + P + "{" + cv("default") + ";--ag-prism-hd:5.2s}" + "cobalt,iris,amber,mono".split(",").map((k) => S + '[data-opd-accent="' + k + '"] ' + P + "{" + cv(k) + "}" + LT + '[data-opd-accent="' + k + '"] ' + P + "{" + cv(k, 2) + "}").join("") + S + '[data-opd-palette="warm"]:not([data-opd-accent="cobalt"],[data-opd-accent="iris"],[data-opd-accent="amber"],[data-opd-accent="mono"]) ' + P + "{" + cv("warm") + "}" + LT + " " + L + "{--ag-prism-ha0:.16;--ag-prism-ha1:.065;--ag-prism-ha2:.02;--ag-prism-ga0:.12;--ag-prism-ga1:.04}" + LT + " " + W + "{" + cv("amber", 2) + "}" + LT + " " + P + "{" + cv("default", 2) + "}@keyframes ag-prism-hab-breath{0%,100%{opacity:.78}50%{opacity:1}}" + Z + " " + L + "::before," + Z + " " + L + '::after{animation:none!important;opacity:.86}@media (prefers-reduced-motion:reduce){html:not([data-ag-cs-ignore-rm="1"]) ' + L + '::before,html:not([data-ag-cs-ignore-rm="1"]) ' + L + "::after{animation:none!important;opacity:.86}}";
       })();
       const habStyleRefs = /* @__PURE__ */ new WeakMap();
       const rmStyleEl = (el) => {
@@ -4274,7 +4335,7 @@ var require_dual_mascot_rig = __commonJS({
           const st = d.createElement("style");
           st.id = HABITAT_LIGHT_STYLE_ID;
           st.setAttribute?.("id", HABITAT_LIGHT_STYLE_ID);
-          st.setAttribute?.("data-facet-mascot", "1");
+          st.setAttribute?.("data-ag-owned", "1");
           st.textContent = HABITAT_LIGHT_CSS;
           (d.head || d.documentElement || d.body)?.appendChild?.(st);
           return rec.el = st;
@@ -4485,12 +4546,16 @@ var require_dual_mascot_rig = __commonJS({
         paint(CLAWD_PARTS.clawR.stub);
         return grid.map((r) => r.join(""));
       }
-      function drawLayerSet(ctx, oxGrid, oyGrid, pxSize, palette, layers, colorResolver = null) {
+      function drawLayerSet(ctx, oxGrid, oyGrid, pxSize, palette, layers, colorResolver = null, d = 0) {
         let lf = "";
+        const m = isFn(ctx?.getTransform) ? ctx.getTransform() : null, ax = !!(m && !m.b && !m.c && m.a && m.d), d0 = d > 0 && d % 1 ? d : 0;
+        const axis = (s, t) => m ? ax && (s % 1 || t % 1) ? s : 0 : d0;
+        const sx = axis(m?.a, m?.e), sy = axis(m?.d, m?.f), ex = ax ? m.e : 0, ey = ax ? m.f : 0;
+        const q = (v, s, e) => s ? (round(v * s + e) - e) / s : v;
         for (const part of layers) {
           if (!part || !part.rows || !part.rows.length) continue;
           for (let ry = 0; ry < part.rows.length; ry++) {
-            const row = part.rows[ry], py = (oyGrid + part.oy + ry) * pxSize, gy = part.oy + ry;
+            const row = part.rows[ry], py = (oyGrid + part.oy + ry) * pxSize, gy = part.oy + ry, y0 = q(py, sy, ey), rh = sy ? q(py + pxSize, sy, ey) - y0 : pxSize;
             for (let rx = 0; rx < row.length; rx++) {
               const ch = row[rx];
               if (ch === "." || ch === " ") continue;
@@ -4505,46 +4570,37 @@ var require_dual_mascot_rig = __commonJS({
                 r++;
               }
               if (color !== lf) ctx.fillStyle = lf = color;
-              ctx.fillRect((oxGrid + gx) * pxSize, py, pxSize * r, pxSize);
+              const x0 = q((oxGrid + gx) * pxSize, sx, ex);
+              ctx.fillRect(x0, y0, sx ? q((oxGrid + gx + r) * pxSize, sx, ex) - x0 : pxSize * r, rh);
               rx += r - 1;
             }
           }
         }
       }
       function compositeGrid(layers) {
-        let minX = Infinity;
-        let minY = Infinity;
-        let maxX = -Infinity;
-        let maxY = -Infinity;
-        for (const part of layers) {
-          if (!part || !part.rows) continue;
-          part.rows.forEach((row, ry) => {
-            for (let rx = 0; rx < row.length; rx++) {
-              const ch = row[rx];
-              if (ch === "." || ch === " ") continue;
-              const x = part.ox + rx;
-              const y = part.oy + ry;
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
-            }
-          });
-        }
+        const scan = (fn) => {
+          for (const part of layers) {
+            if (!part?.rows) continue;
+            part.rows.forEach((row, ry) => {
+              for (let rx = 0; rx < row.length; rx++) {
+                const ch = row[rx];
+                if (ch !== "." && ch !== " ") fn(part.ox + rx, part.oy + ry, ch);
+              }
+            });
+          }
+        };
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        scan((x, y) => {
+          minX = min(minX, x);
+          maxX = max(maxX, x);
+          minY = min(minY, y);
+          maxY = max(maxY, y);
+        });
         if (minX === Infinity) return null;
-        const W = maxX - minX + 1;
-        const H = maxY - minY + 1;
-        const g = Array.from({ length: H }, () => Array(W).fill("."));
-        for (const part of layers) {
-          if (!part || !part.rows) continue;
-          part.rows.forEach((row, ry) => {
-            for (let rx = 0; rx < row.length; rx++) {
-              const ch = row[rx];
-              if (ch === "." || ch === " ") continue;
-              g[part.oy + ry - minY][part.ox + rx - minX] = ch;
-            }
-          });
-        }
+        const W = maxX - minX + 1, H = maxY - minY + 1, g = Array.from({ length: H }, () => Array(W).fill("."));
+        scan((x, y, ch) => {
+          g[y - minY][x - minX] = ch;
+        });
         return { g, minX, minY, W, H };
       }
       function pickSeams(lines, count, remove, protectTail) {
@@ -4648,8 +4704,7 @@ var require_dual_mascot_rig = __commonJS({
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, cssW, cssH);
         ctx.imageSmoothingEnabled = false;
-        const mirror = !!options.mirror;
-        const tyPx = round(Number(options.tyPx || 0) / pxSize) * pxSize;
+        const mirror = !!options.mirror, rTy = round(Number(options.tyPx || 0) / pxSize) * pxSize, tyPx = dpr > 0 && dpr % 1 ? round(rTy * dpr) / dpr : rTy;
         const rotDeg = Number(options.rotDeg || 0);
         const clipBottomY = options.clipBottomY;
         const sqW = options.sqW !== void 0 ? round(options.sqW) : round(16 * (Number(options.sxScale || 1) - 1));
@@ -4692,14 +4747,16 @@ var require_dual_mascot_rig = __commonJS({
           }
           ctx.clip();
         }
+        const flipX = (c) => {
+          c.translate(anchorX, 0);
+          c.scale(-1, 1);
+          c.translate(-anchorX, 0);
+        };
+        const res = options.colorResolver || null, draw = (c, ls, cr = res) => drawLayerSet(c, oxGrid, oyGrid, pxSize, palette, ls, cr, dpr);
         if (groundedLayers.length) {
           ctx.save();
-          if (mirror) {
-            ctx.translate(anchorX, 0);
-            ctx.scale(-1, 1);
-            ctx.translate(-anchorX, 0);
-          }
-          drawLayerSet(ctx, oxGrid, oyGrid, pxSize, palette, groundedLayers);
+          if (mirror) flipX(ctx);
+          draw(ctx, groundedLayers, null);
           ctx.restore();
         }
         const paintElastic = (c2) => {
@@ -4709,18 +4766,13 @@ var require_dual_mascot_rig = __commonJS({
             const flipSet = [], symSet = [];
             for (const l of elasticLayers) (SYM_LAYERS.has(l) ? symSet : flipSet).push(l);
             c2.save();
-            c2.translate(anchorX, 0);
-            c2.scale(-1, 1);
-            c2.translate(-anchorX, 0);
-            drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, flipSet, options.colorResolver || null);
+            flipX(c2);
+            draw(c2, flipSet);
             if (isFn(options.overlayPainter)) options.overlayPainter(c2, oxGrid, oyGrid, pxSize);
             c2.restore();
-            if (symSet.length) {
-              const placed = symSet.map((s) => ({ ...s, ox: 16 - (s.ox + max(1, ...s.rows.map((r) => r.length))) }));
-              drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, placed, options.colorResolver || null);
-            }
+            if (symSet.length) draw(c2, symSet.map((s) => ({ ...s, ox: 16 - (s.ox + max(1, ...s.rows.map((r) => r.length))) })));
           } else {
-            drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, elasticLayers, options.colorResolver || null);
+            draw(c2, elasticLayers);
             if (isFn(options.overlayPainter)) options.overlayPainter(c2, oxGrid, oyGrid, pxSize);
           }
           if (isFn(options.rimPainter)) options.rimPainter(c2, cssW, oxGrid, oyGrid, pxSize);
@@ -5000,20 +5052,13 @@ var require_dual_mascot_rig = __commonJS({
           s.tail = opts.reduced ? "up" : floor(tickIdx / 3) % 2 ? "sway" : "up";
         }
         if (poseKey === "idle") {
-          if (isCat) {
-            if (opts.earTwitch === "L") s.ears = "twitchL";
-            else if (opts.earTwitch === "R") s.ears = "twitchR";
-          } else if (isDragon) {
-            if (opts.earTwitch === "L") s.ears = "twitchL";
-            else if (opts.earTwitch === "R") s.ears = "twitchR";
-            if (opts.clawSnap) s.paws = "cheer";
+          if (isCat || isDragon) {
+            if (opts.earTwitch === "L" || opts.earTwitch === "R") s.ears = "twitch" + opts.earTwitch;
+            if (isDragon && opts.clawSnap) s.paws = "cheer";
           } else if (isWhale) {
             if (opts.earTwitch) s.tail = "puff";
             if (opts.clawSnap) s.paws = "flap";
-          } else {
-            if (opts.clawSnap === "L") s.clawL = "open";
-            else if (opts.clawSnap === "R") s.clawR = "open";
-          }
+          } else if (opts.clawSnap === "L" || opts.clawSnap === "R") s["claw" + opts.clawSnap] = "open";
           if (opts.breath) {
             s.sink = 1;
             if (!isWhale) s.legs = "crouch";
@@ -5048,7 +5093,19 @@ var require_dual_mascot_rig = __commonJS({
           if (opts.crystal && !CRYSTAL_HIDE_POSES.has(poseKey) && !(extraSym && !CRYSTAL_OK_SYMS.has(extraSym))) {
             crystal = opts.crystalBob ? PROPS.iceCrystalHi : PROPS.iceCrystal;
           }
-          return [backProp, shadow, legs, sh(body), sh(mouth), sh(eyes), sh(clawL), sh(clawR), prop1, prop2, crystal, extraSym].filter(Boolean);
+          const wDec = opts.winter ? G.__agPrismMascotWinterDecor?.buildWinterLayers?.({
+            kind,
+            poseKey,
+            bodyKey: s.body,
+            body,
+            clawLKey: s.clawL,
+            clawRKey: s.clawR,
+            tickIdx,
+            reduced: !!opts.reduced,
+            crystal: !!crystal,
+            hasTopProp: !!(prop1 || prop2)
+          }) : null;
+          return [backProp, shadow, legs, sh(body), sh(mouth), sh(eyes), sh(clawL), sh(clawR), ...wDec ? wDec.map(sh) : [], prop1, prop2, crystal, extraSym].filter(Boolean);
         }
         const ears = resolvePart(p.ears, s.ears), paws = resolvePart(p.paws, s.paws), tail = resolvePart(p.tail, s.tail);
         return [backProp, shadow, sh(tail), legs, sh(body), sh(mouth), sh(ears), sh(eyes), sh(paws), prop1, prop2, extraSym].filter(Boolean);
@@ -5181,19 +5238,8 @@ var require_dual_mascot_rig = __commonJS({
         }
         return events;
       }
-      const CHROMA_STOPS = [
-        [66, 133, 244],
-        // #4285F4 Cobalt Blue
-        [155, 114, 203],
-        // #9B72CB Amethyst Iris
-        [234, 67, 53],
-        // #EA4335 Coral Red
-        [251, 188, 4],
-        // #FBBC04 Warm Amber
-        [92, 198, 252]
-        // #5CC6FC Sky Cyan
-      ];
       const CHROMA_HEX = ["#4285F4", "#9B72CB", "#EA4335", "#FBBC04", "#5CC6FC"];
+      const CHROMA_STOPS = CHROMA_HEX.map((h2) => [0, 2, 4].map((o) => parseInt(h2.slice(o + 1, o + 3), 16)));
       const CHROMA_CACHE = /* @__PURE__ */ Object.create(null);
       function evalChromaColorAt(gx, gy, phase = 0, isShadow = false) {
         const sum = gx + gy;
@@ -5295,25 +5341,19 @@ var require_dual_mascot_rig = __commonJS({
         if (canPerch) return roll < 0.52 ? "autoPerch" : "greetTurn";
         return "greetTurn";
       }
-      const MASCOT_SPECIES_ORDER = ["w", "c", "d", "k"];
+      const MASCOT_SPECIES_ORDER = ["c", "k", "d", "w"];
       const MASCOT_MAX_PER_SPECIES = 1;
       const MASCOT_MAX_TOTAL = 4;
-      const MASCOT_PRESET_MAP = {
-        off: { c: 0, k: 0, d: 0, w: 0, minis: false },
-        crab: { c: 1, k: 0, d: 0, w: 1, minis: false },
-        dual: { c: 1, k: 0, d: 0, w: 1, minis: false },
-        minis: { c: 1, k: 0, d: 0, w: 1, minis: true },
-        quad: { c: 1, k: 1, d: 1, w: 1, minis: false },
-        "quad-minis": { c: 1, k: 1, d: 1, w: 1, minis: true }
-      };
+      const mkR = (c, k, d, w, m) => ({ c, k, d, w, minis: !!m });
+      const MASCOT_PRESET_MAP = { off: mkR(0, 0, 0, 0), crab: mkR(1, 1, 0, 0), dual: mkR(1, 1, 0, 0), minis: mkR(1, 1, 0, 0, 1), quad: mkR(1, 1, 1, 1), "quad-minis": mkR(1, 1, 1, 1, 1) };
       function parseMascotSpec(raw) {
-        if (raw === false) return { c: 0, k: 0, d: 0, w: 0, minis: false };
+        if (raw === false) return mkR(0, 0, 0, 0);
         if (typeof raw !== "string") return null;
         if (hasOwn(MASCOT_PRESET_MAP, raw)) return { ...MASCOT_PRESET_MAP[raw] };
         if (!raw.startsWith("r:") || raw.length <= 2) return null;
         const m = /^r:(?:([ckdw][0-4](?:,[ckdw][0-4])*)?(\+m)?)$/.exec(raw);
         if (!m) return null;
-        const out = { c: 0, k: 0, d: 0, w: 0, minis: Boolean(m[2]) };
+        const out = mkR(0, 0, 0, 0, m[2]);
         const seen = /* @__PURE__ */ new Set();
         let rawTotal = 0;
         let total = 0;
@@ -5344,7 +5384,7 @@ var require_dual_mascot_rig = __commonJS({
         const minis = Boolean(src.minis);
         const total = counts.c + counts.k + counts.d + counts.w;
         if (total === 0 && !minis) return "off";
-        if (counts.w === 1 && counts.c === 1 && counts.d === 0 && counts.k === 0) return minis ? "minis" : "crab";
+        if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? "minis" : "crab";
         if (counts.c === 1 && counts.k === 1 && counts.d === 1 && counts.w === 1) return minis ? "quad-minis" : "quad";
         const parts = [];
         for (const sp of MASCOT_SPECIES_ORDER) {
@@ -5401,7 +5441,7 @@ var require_dual_mascot_rig = __commonJS({
         let vramReclaimed = false;
         const isHostDetached = () => !!(hostEl?.isConnected === false);
         const isVramSleepState = () => Boolean(disposed || parked || isDocHidden() || isHostSleeping() || isHostDetached());
-        const NO_TR_ATTRS = [["translate", "no"], ["data-no-translate", "true"]];
+        const NO_TR_ATTRS = "translate=no,data-no-translate=true,data-ag-localization-skip=true,data-agy-no-translate=true,data-antigravity-zh-skip=1,data-ag-no-i18n=,data-ag-owned=1".split(",").map((s) => s.split("="));
         const markNoTrOwned = (el) => {
           if (el?.setAttribute) for (const [k, v] of NO_TR_ATTRS) el.setAttribute(k, v);
           return el;
@@ -5468,10 +5508,10 @@ var require_dual_mascot_rig = __commonJS({
           return a;
         };
         const SPECIES_DEF = [
-          { key: "w", kind: "whale", label: "DeepSeek Whale", basePhase: 0 },
-          { key: "c", kind: "clawd", label: "Claude Clawd", basePhase: 14 },
+          { key: "k", kind: "cat", label: "Gemini Cat", basePhase: 14 },
+          { key: "c", kind: "clawd", label: "Claude Clawd", basePhase: 0 },
           { key: "d", kind: "dragon", label: "GPT Dragon", basePhase: 23 },
-          { key: "k", kind: "cat", label: "Gemini Cat", basePhase: 31 }
+          { key: "w", kind: "whale", label: "DeepSeek Whale", basePhase: 31 }
         ];
         const buildRosterSpecs = (r) => {
           const specs = [];
@@ -5482,7 +5522,7 @@ var require_dual_mascot_rig = __commonJS({
               kind: sd.kind,
               label: sd.label,
               phaseTicks: sd.basePhase,
-              phaseOff: specs.length * 4 + (sd.key === "w" ? 0 : sd.key === "c" ? 4 : sd.key === "d" ? 7 : 10)
+              phaseOff: specs.length * 4 + (sd.key === "k" ? 4 : sd.key === "d" ? 7 : sd.key === "w" ? 10 : 0)
             });
           }
           return specs;
@@ -5493,7 +5533,7 @@ var require_dual_mascot_rig = __commonJS({
             if (parsed) return parsed;
           }
           const q = !!opts.quadEnabled;
-          return { w: 1, c: 1, d: q ? 1 : 0, k: q ? 1 : 0, minis: !!opts.miniPileEnabled };
+          return { c: 1, k: 1, d: q ? 1 : 0, w: q ? 1 : 0, minis: !!opts.miniPileEnabled };
         };
         let roster = resolveInitialRoster(options);
         let mascotSpec = encodeMascotSpec(roster);
@@ -5520,7 +5560,7 @@ var require_dual_mascot_rig = __commonJS({
           fillKeys(mc, "stackedOn,leap,act,lastDomX,lastDomY,lastDomZ,lastFrameKey", null);
         });
         const rAF = win && isFn(win.requestAnimationFrame) && win.requestAnimationFrame.bind(win) || (typeof requestAnimationFrame === "function" ? requestAnimationFrame : (fn) => later(16, () => fn(nowMs())));
-        const CHROMA_STORE_KEY = "obsidian-prism-dsh:chroma-whale";
+        const CHROMA_STORE_KEY = "__op_chroma_v1";
         const getStorage = () => {
           try {
             return options.storage || win?.localStorage || (typeof localStorage !== "undefined" ? localStorage : null);
@@ -5546,14 +5586,14 @@ var require_dual_mascot_rig = __commonJS({
           } catch {
           }
         };
-        const normalizeCamp = (c) => c === "claude" || c === "gemini" || c === "gpt" || c === "deepseek" ? c : "deepseek";
+        const normalizeCamp = (c) => c === "claude" || c === "gemini" || c === "gpt" || c === "deepseek" ? c : "gemini";
         let camp = normalizeCamp(options.camp);
-        let quadEnabled = roster.d > 0 || roster.k > 0;
+        let quadEnabled = roster.d > 0 || roster.w > 0;
         const activeMainIds = () => activeIds;
         const activeMainActors = () => activeIds.map((id) => actors[id]).filter(Boolean);
         const CAMP_TO_KIND = { claude: "clawd", gemini: "cat", gpt: "dragon", deepseek: "whale" };
         const campActors = (targetCamp = camp) => {
-          const k = CAMP_TO_KIND[targetCamp] || "whale";
+          const k = CAMP_TO_KIND[targetCamp] || "cat";
           return activeMainActors().filter((a) => a.kind === k);
         };
         const workingActors = () => {
@@ -5582,6 +5622,7 @@ var require_dual_mascot_rig = __commonJS({
         let popoverRightWidth = nR(options.popoverRightWidth), leftReserveWidth = nR(options.leftReserveWidth), rightReserveWidth = nR(options.rightReserveWidth);
         let miniPileEnabled = !!roster.minis;
         let orchestrator = !!options.orchestrator;
+        let winter = !!options.winter;
         let prismaticCoat = readChromaSaved();
         const sharedSessionGates = !options.storage && hostEl && typeof hostEl === "object" ? hostEl.__opChromaGates || (hostEl.__opChromaGates = { tuned: false, forged: false }) : { tuned: false, forged: false };
         const chromaGates = sharedSessionGates;
@@ -5594,15 +5635,6 @@ var require_dual_mascot_rig = __commonJS({
         const qMs = isFin(options.quietAfterMs) ? max(0, Number(options.quietAfterMs)) : 12e3;
         let dozing = false, dAt = 0;
         let lastActivityAt = nowMs();
-        const setDozing = (next, now = nowMs()) => {
-          dozing = next;
-          dAt = next ? now : 0;
-          if (next) hostEl.setAttribute?.(DOZING_ATTR, "1");
-          else {
-            hostEl.removeAttribute?.(DOZING_ATTR);
-            lastActivityAt = now;
-          }
-        };
         let lastHandoffAt = 0;
         let duetUntil = 0;
         let lastCrabStepTick = -1;
@@ -5613,9 +5645,24 @@ var require_dual_mascot_rig = __commonJS({
           pairCooldowns.set(key, now + cdMs);
           return true;
         };
+        let bnd = null, bTry = 0;
+        const gB = () => {
+          if (disposed || bnd) return disposed ? null : bnd;
+          let m = win?.__agPrismMascotBond || G?.__agPrismMascotBond;
+          if (!m && !bTry && typeof require === "function") {
+            bTry = 1;
+            try {
+              m = require("./src/runtime/mascot-bond-core.js");
+            } catch {
+            }
+          }
+          return bnd = m?.mountRigBond?.(win, { storage: options.storage, nowFn: nowMs, mains: activeMainActors, workers: workingActors, tower: getTowerMembers, ent: getEnt, isMini: isMiniEnt }) || null;
+        };
+        const rb = (...a) => gB()?.rb(...a);
         let lastInteraction = { type: null, pair: null, at: 0, tick: -1 };
         const recordInteraction = (type, pair, now = nowMs()) => {
           lastInteraction = { type, pair, at: now, tick: tickIdx };
+          gB()?.ri(type, pair, now);
         };
         let pauseTimer = 0;
         let theaterTimer = 0;
@@ -5740,11 +5787,6 @@ var require_dual_mascot_rig = __commonJS({
         habitatEl.className = "ag-v2-habitat-prop";
         habitatEl.setAttribute("aria-hidden", "true");
         if (habitatEl.style) Object.assign(habitatEl.style, { position: "absolute", right: "28px", bottom: "2px", width: "24px", height: "30px", pointerEvents: "none", overflow: "visible", zIndex: "14", imageRendering: "pixelated", backgroundRepeat: "no-repeat", backgroundSize: "24px 30px" });
-        const habitatRightPx = () => max(28, rightReserveWidth > 0 ? rightReserveWidth + 10 : 28);
-        const syncHabitatPos = () => {
-          if (habitatEl.style) habitatEl.style.right = `${habitatRightPx()}px`;
-        };
-        syncHabitatPos();
         hostEl.appendChild(habitatEl);
         let habitatPreview = "auto", scheduleWatchUntil = 0, lastHabitatKey = "", habModeC = "", habModeAt = -1, habCheckTick = -10;
         const habitatSeed = isFin(options.habitatSeed) ? floor(Number(options.habitatSeed)) : floor(random() * 60);
@@ -5757,29 +5799,24 @@ var require_dual_mascot_rig = __commonJS({
           habModeAt = wNow;
           return habModeC = resolveHabitatModeForTime(wNow, habitatSeed, scheduleWatchUntil);
         };
-        const isLightTheme = () => {
-          const attr = hostEl?.getAttribute?.("data-facet-scheme");
-          if (attr === "light") return true;
-          if (attr === "dark") return false;
-          return Boolean(doc?.body && !doc.body.hasAttribute?.("data-ds-dark-theme"));
-        };
+        const isLightTheme = () => doc?.documentElement?.getAttribute?.("data-ag-cs-theme") === "light";
         const resolveHabitatToneKey = (lightKind, dark) => {
           if (lightKind === "warm") return "amber";
-          const acc = hostEl?.getAttribute?.("data-facet-accent") || "auto";
+          const r = doc?.documentElement, acc = r?.getAttribute?.("data-ag-cs-accent") || "follow";
           if (acc === "cobalt" || acc === "iris" || acc === "amber" || acc === "mono") return acc;
-          const pal = hostEl?.getAttribute?.("data-facet-palette") || "default";
-          return pal === "warm" ? "warm" : "default";
+          const pal = r?.getAttribute?.("data-ag-cs-palette") || "obsidian";
+          return pal === "warm" || pal === "claude" || !dark && pal === "obsidian" && r?.getAttribute?.("data-ag-cs-light-preset") === "alabaster" ? "warm" : "default";
         };
         const evalActorHabLight = (a, mode = resolveHabitatMode(), save = false) => {
           const lk = HABITAT_LIGHT_KIND[mode] || null;
           if (!a || !lk) return { lv: 0, dir: 0, tone: "amber", dark: true, strength: 0 };
           const sw = readStageWidth(), cx = entCx(a), fy = a.stackedOn ? footYOf(a) : a.y || 0, dk = !isLightTheme();
-          const habR = habitatRightPx();
-          const tn = resolveHabitatToneKey(lk, dk), k = `${mode}|${sw}|${habR}|${round(cx)}|${round(fy)}|${tn}|${dk ? 1 : 0}`;
+          const tn = resolveHabitatToneKey(lk, dk), k = `${mode}|${sw}|${round(cx)}|${round(fy)}|${tn}|${dk ? 1 : 0}`;
           if (save && a._habK === k && a._habL) return a._habL;
-          const dxH = cx - max(24, sw - (habR + 12)), dist = max(0, 1 - abs(dxH) / 240), vert = max(0, 1 - abs(fy) / 56);
+          const dxH = cx - max(24, sw - 40), dist = max(0, 1 - abs(dxH) / 240), vert = max(0, 1 - abs(fy) / 56);
           const str = dist * (0.45 + 0.55 * dist) * vert * (dk ? 1 : 0.55), lv = round(str * 10);
-          const res = { lv, dir: lv > 0 ? clamp4(round(-dxH / 42), -2, 2) : 0, tone: tn, dark: dk, strength: round(str * 100) / 100 };
+          const dir = lv > 0 && abs(dxH) > 24 ? dxH < 0 ? clamp4(round(-dxH / 42), 1, 2) : -clamp4(round(dxH / 42), 1, 2) : 0;
+          const res = { lv, dir, tone: tn, dark: dk, strength: round(str * 100) / 100 };
           if (save) {
             a._habK = k;
             a._habL = res;
@@ -5804,6 +5841,7 @@ var require_dual_mascot_rig = __commonJS({
           }
           return habSvgCache[mode] = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="30" viewBox="0 0 24 30" shape-rendering="crispEdges">${rects.join("")}</svg>`)}")`;
         };
+        const setOptA = (el, k, on, v) => on ? el?.setAttribute?.(k, v) : el?.removeAttribute?.(k);
         const renderHabitatProp = (force = false) => {
           if (isVramSleepState()) return;
           if (!force && tickIdx - habCheckTick < 10 && lastHabitatKey) return;
@@ -5815,8 +5853,7 @@ var require_dual_mascot_rig = __commonJS({
           if (uri && habitatEl.style) habitatEl.style.backgroundImage = uri;
           habitatEl.setAttribute("data-habitat-mode", mode);
           const lk = HABITAT_LIGHT_KIND[mode] || "";
-          if (lk) habitatEl.setAttribute("data-habitat-light", lk);
-          else habitatEl.removeAttribute?.("data-habitat-light");
+          setOptA(habitatEl, "data-habitat-light", Boolean(lk), lk);
         };
         renderHabitatProp(true);
         const resizeStageCvs = () => {
@@ -5863,10 +5900,7 @@ var require_dual_mascot_rig = __commonJS({
           return true;
         };
         const miniById = new Map(miniCrabs.map((m) => [m.id, m]));
-        const getEnt = (id) => {
-          if (hasOwn(actors, id)) return actors[id];
-          return miniPileEnabled ? miniById.get(id) || null : null;
-        };
+        const getEnt = (id) => hasOwn(actors, id) ? actors[id] : miniById.get(id) || null;
         const isMiniEnt = (ent) => Boolean(ent?.kind === "mini");
         const entHalfW = (ent) => isMiniEnt(ent) ? 13 : 22;
         const mountStepH = (hid, r = null) => {
@@ -5883,8 +5917,17 @@ var require_dual_mascot_rig = __commonJS({
           return true;
         };
         const cleanups = [];
-        const MASCOT_DRAG_ATTR = "data-facet-mascot-drag";
-        const RESIZE_ATTR = "data-facet-resizing";
+        const bindEvs = (t, evs, on, cap) => {
+          const f = t?.[on ? "addEventListener" : "removeEventListener"];
+          if (isFn(f)) for (const [e, h2, o] of evs) f.call(t, e, h2, o ?? cap);
+        };
+        const regEvs = (t, evs, cap) => {
+          if (!t || !isFn(t.addEventListener)) return;
+          bindEvs(t, evs, true, cap);
+          cleanups.push(() => bindEvs(t, evs, false, cap));
+        };
+        const MASCOT_DRAG_ATTR = "data-ag-cs-mascot-drag";
+        const RESIZE_ATTR = "data-ag-cs-resizing";
         let rootMascotDragAttr = false;
         const syncMascotDragRootAttr = () => {
           const anyDragging = !disposed && (activeMainActors().some((a) => !!a.dragging) || miniCrabs.some((mc) => !!mc.dragging));
@@ -5893,8 +5936,7 @@ var require_dual_mascot_rig = __commonJS({
           const htmlEl = doc?.documentElement;
           if (!htmlEl) return;
           try {
-            if (anyDragging) htmlEl.setAttribute?.(MASCOT_DRAG_ATTR, "1");
-            else htmlEl.removeAttribute?.(MASCOT_DRAG_ATTR);
+            setOptA(htmlEl, MASCOT_DRAG_ATTR, anyDragging, "1");
           } catch {
           }
         };
@@ -5933,27 +5975,23 @@ var require_dual_mascot_rig = __commonJS({
             reboundTm = null;
           }
         };
-        if (win && isFn(win.addEventListener)) {
-          const onPd = () => {
-            pdOn = true;
-          }, onPu = () => {
-            pdOn = false;
-          }, pOpt = { capture: true, passive: true };
-          const winEvs = [["pointerdown", onPd, pOpt], ["pointerup", onPu, pOpt], ["pointercancel", onPu, pOpt], ["blur", onPu]];
-          for (const [ev, fn, op] of winEvs) win.addEventListener(ev, fn, op);
-          cleanups.push(() => {
-            clearReboundTm();
-            if (resizeRaf) {
-              try {
-                win.cancelAnimationFrame?.(resizeRaf);
-              } catch {
-              }
-              resizeRaf = 0;
+        const onPd = () => {
+          pdOn = true;
+        }, onPu = () => {
+          pdOn = false;
+        }, pOpt = { capture: true, passive: true };
+        regEvs(win, [["pointerdown", onPd, pOpt], ["pointerup", onPu, pOpt], ["pointercancel", onPu, pOpt], ["blur", onPu]]);
+        cleanups.push(() => {
+          clearReboundTm();
+          if (resizeRaf) {
+            try {
+              win?.cancelAnimationFrame?.(resizeRaf);
+            } catch {
             }
-            for (const [ev, fn, op] of winEvs) win.removeEventListener(ev, fn, op);
-          });
-        }
-        const maxXFor = (w) => actorBoundsX(w).maxAx;
+            resizeRaf = 0;
+          }
+        });
+        const maxXFor = (w) => entBounds(false, w).hi;
         const miniZ = (m) => yieldMode === "peek" ? "8" : m.dragging ? "39" : m.stackedOn ? String(25 + getStackDepth(m.id) * 2) : "25";
         const syncMiniNode = (m, rawX, rawY, rot = 0) => {
           const dom = m.canvas || m.el;
@@ -5998,7 +6036,7 @@ var require_dual_mascot_rig = __commonJS({
         const launchRebound = (a, targetCapX) => {
           if (disposed || !freeMain(a) || !a.sideEdgeSnap || a.sidePushOriginX == null) return;
           const ox = a.sidePushOriginX;
-          const { minAx, maxAx: fm } = actorBoundsX(max(readStageWidth(), cachedHostWidth));
+          const { lo: minAx, hi: fm } = entBounds(false, max(readStageWidth(), cachedHostWidth));
           const tx = max(minAx, min(ox, targetCapX, fm));
           const dist = tx - a.x;
           a.sideEdgeSnap = false;
@@ -6022,7 +6060,7 @@ var require_dual_mascot_rig = __commonJS({
                 } else break;
               }
             }
-            startBallistic(a, dist / max(1, sGain), vy0, { noSnap: true, reboundTargetX: tx, reboundNoBump: true });
+            startEntityBallistic(a, dist / max(1, sGain), vy0, { noSnap: true, reboundTargetX: tx, reboundNoBump: true });
             renderAllFrames();
           } else if (tx > a.x + 1) {
             a.x = tx;
@@ -6031,7 +6069,7 @@ var require_dual_mascot_rig = __commonJS({
           } else syncTower(a);
         };
         const planReboundTargets = () => {
-          const { minAx, maxAx } = actorBoundsX(max(readStageWidth(), cachedHostWidth));
+          const { lo: minAx, hi: maxAx } = entBounds(false, max(readStageWidth(), cachedHostWidth));
           let capX = maxAx;
           return activeMainActors().filter((a) => freeMain(a) && a.sideEdgeSnap && a.sidePushOriginX != null).sort((u, v) => v.sidePushOriginX - u.sidePushOriginX).map((a) => {
             const tx = clamp4(capX, minAx, a.sidePushOriginX);
@@ -6058,7 +6096,7 @@ var require_dual_mascot_rig = __commonJS({
         };
         const handleStageWidthResize = (prevW, nw) => {
           if (disposed || !isFin(nw) || nw <= 0 || nw === prevW) return;
-          const now = nowMs(), { minAx, maxAx: nextMaxX } = actorBoundsX(nw), mains = activeMainActors(), resizingNow = isStageResizing();
+          const now = nowMs(), { lo: minAx, hi: nextMaxX } = entBounds(false, nw), mains = activeMainActors(), resizingNow = isStageResizing();
           if (nw < prevW) {
             clearReboundTm();
             if (!mains.some((a) => freeMain(a) && a.x >= nextMaxX - 96)) return;
@@ -6126,7 +6164,6 @@ var require_dual_mascot_rig = __commonJS({
           if (win && isFn(win.requestAnimationFrame)) resizeRaf = win.requestAnimationFrame(flush);
           else flush();
         };
-        const mountedAt = nowMs();
         if (!isMockHostWidth && typeof ResizeObserver === "function" && hostEl?.nodeType === 1) {
           try {
             const hostRo = new ResizeObserver((entries) => {
@@ -6136,17 +6173,10 @@ var require_dual_mascot_rig = __commonJS({
               const nw = cr && typeof cr.width === "number" ? round(cr.width) : 0;
               const dprChanged = syncStageDpr();
               if (nw > 0) {
-                const hadWidth = hasMeasuredHostWidth;
                 const prevW = cachedHostWidth || 720;
                 hasMeasuredHostWidth = true;
                 cachedHostWidth = nw;
-                const settling = !hadWidth || nw > prevW && nowMs() - mountedAt < 900 && !lastInteraction.at && !activeMainActors().some((a) => a.dragging || a.stackedOn);
-                if (settling) {
-                  resetHomePositions(false);
-                  renderAllFrames();
-                } else if (nw !== prevW) {
-                  schedStageResize(prevW, nw);
-                }
+                if (nw !== prevW) schedStageResize(prevW, nw);
               }
               if (dprChanged) renderAllFrames();
             });
@@ -6175,14 +6205,6 @@ var require_dual_mascot_rig = __commonJS({
           const { minX, maxX } = stageBoundsX(w), hw = mini ? 13 : 22, off = mini ? 32 : 48, lo = minX + hw - off;
           return { lo, hi: max(lo, maxX - hw - off) };
         };
-        const actorBoundsX = (w) => {
-          const b = entBounds(false, w);
-          return { minAx: b.lo, maxAx: b.hi };
-        };
-        const crabBoundsPx = (w) => {
-          const b = entBounds(true, w);
-          return { minPx: b.lo, maxPx: b.hi };
-        };
         const clampActorX = (x) => {
           const b = entBounds(false);
           return clamp4(x, b.lo, b.hi);
@@ -6196,7 +6218,7 @@ var require_dual_mascot_rig = __commonJS({
           } else ent.x = c - 48;
         };
         const findDirectRider = (holderId) => {
-          for (const e of allActiveEnts()) {
+          for (const e of [...activeMainActors(), ...miniCrabs]) {
             if (e.stackedOn === holderId) return e;
           }
           return null;
@@ -6303,6 +6325,7 @@ var require_dual_mascot_rig = __commonJS({
           syncStack();
         };
         const spawnChromaBurst = (cx, cy, count = 12, gentle = false) => {
+          if (isWindowBlurred()) return;
           for (let i = 0; i < count; i++) {
             if (chromaSparks.length >= 48) chromaSparks.shift();
             const ang = gentle ? -PI * (0.25 + random() * 0.5) : i / max(1, count) * PI * 2 + (random() - 0.5) * 0.18;
@@ -6320,23 +6343,23 @@ var require_dual_mascot_rig = __commonJS({
           }
         };
         const clampMinis = () => {
-          const { minPx, maxPx } = crabBoundsPx();
+          const { lo, hi } = entBounds(true);
           for (const m of miniCrabs) if (!m.dragging && !m.stackedOn && !m.act && !m.leap) {
             const c = isFin(m.px) ? m.px : m.x;
-            if (c < minPx || c > maxPx) m.px = m.lastX = round(clamp4(c, minPx, maxPx));
+            if (c < lo || c > hi) m.px = m.lastX = round(clamp4(c, lo, hi));
           }
         };
         const getRestPositions = () => {
           const mains = activeMainActors();
           const n = mains.length;
           if (n === 0) return {};
-          const w = readStageWidth(), { maxX } = stageBoundsX(w), { minAx } = actorBoundsX(w);
+          const w = readStageWidth(), { maxX } = stageBoundsX(w), { lo: minAx } = entBounds(false, w);
           const safeRight = popoverRightWidth > 0 ? max(185, w - popoverRightWidth - 18) : rightReserveWidth > 0 ? maxX + 2 : w - 12;
           const leaderX = clampActorX(safeRight - 82);
           if (n === 1) return { [mains[0].id]: leaderX };
-          if (n === 2 && roster.w === 1 && roster.c === 1 && !roster.d && !roster.k) {
+          if (n === 2 && roster.c === 1 && roster.k === 1 && !roster.d && !roster.w) {
             const partnerX = clampActorX(leaderX - 66);
-            return camp === "claude" ? { clawd: leaderX, whale: partnerX } : { whale: leaderX, clawd: partnerX };
+            return camp === "claude" ? { clawd: leaderX, cat: partnerX } : { cat: leaderX, clawd: partnerX };
           }
           const lead = leaderActor() || mains[0];
           const step = min(62, max(28, floor((leaderX - max(16, minAx)) / max(1, n - 1))));
@@ -6593,7 +6616,7 @@ var require_dual_mascot_rig = __commonJS({
             mc.y = cy < 0 ? cy : 0;
             mc.act = null;
             if (act.onAbort) act.onAbort();
-            if (mc.y < 0) startMiniBallistic(mc, 0, 0, { noSnap: true });
+            if (mc.y < 0) startEntityBallistic(mc, 0, 0, { noSnap: true });
             return null;
           }
           if (seg.x1 !== seg.x0) mc.mirror = seg.x1 < seg.x0;
@@ -6609,10 +6632,10 @@ var require_dual_mascot_rig = __commonJS({
         };
         const crabHostCenter = (mc) => 12 + mc.lastX + 20;
         const crabSafeX = (x) => {
-          const { minPx, maxPx } = crabBoundsPx();
-          return clamp4(round(x), minPx, maxPx);
+          const b = entBounds(true);
+          return clamp4(round(x), b.lo, b.hi);
         };
-        const crabMaxX = () => crabBoundsPx().maxPx;
+        const crabMaxX = () => entBounds(true).hi;
         const nearestFreeCrab = (hx) => miniCrabs.filter((mc) => !mc.act || tickIdx - mc.act.start < 0).sort((m1, m2) => abs(crabHostCenter(m1) - hx) - abs(crabHostCenter(m2) - hx))[0] || null;
         const actorFree = (a, now) => !a.dragging && !a.ballisticActive && !a.stackedOn && !a.seq && a.y === 0 && !(a.overridePose === "dangle" && now < a.overrideUntil);
         const mkSeg = (ticks, x0, x1, sprite, ex) => ({ ticks, x0, x1, y0: 0, y1: 0, sprite, ...ex });
@@ -6626,10 +6649,12 @@ var require_dual_mascot_rig = __commonJS({
         };
         const scatterCrabsNear = (hx) => {
           if (!miniPileEnabled || reducedMotion) return;
+          let hit = 0;
           miniCrabs.forEach((mc, idx) => {
             if (mc.act && mc.act.type === "ride") return;
             const d = crabHostCenter(mc) - hx;
             if (abs(d) >= 64) return;
+            hit = 1;
             const dir = d >= 0 ? 1 : -1, x0 = crabSafeX(mc.lastX), far = crabSafeX(x0 + dir * 26);
             mc.act = {
               type: "scatter",
@@ -6637,34 +6662,35 @@ var require_dual_mascot_rig = __commonJS({
               segs: [mkSeg(5, x0, far, "walk", { arc: 6 }), mkSeg(4, far, far, "still", { face: -dir }), mkSeg(9, far, x0, "walk")]
             };
           });
+          if (hit) rb("mini_crabs");
         };
         let crabSerial = 0;
         const runCrabChase = (force) => {
-          const now = nowMs(), hero = actors.whale || activeMainActors().find((a) => a.kind === "whale") || activeMainActors()[0];
-          if (!hero || !miniPileEnabled || reducedMotion || dozing || !actorFree(hero, now) || !force && stageBusy()) return false;
-          const mc = nearestFreeCrab(hero.x + 48);
+          const now = nowMs(), cat = actors.cat || activeMainActors().find((a) => a.kind === "cat") || activeMainActors()[0];
+          if (!cat || !miniPileEnabled || reducedMotion || dozing || !actorFree(cat, now) || !force && stageBusy()) return false;
+          const mc = nearestFreeCrab(cat.x + 48);
           if (!mc) return false;
-          const x0 = crabSafeX(mc.lastX), crabLeft = x0 + 32 < hero.x + 48, tx = crabSafeX(crabLeft ? hero.x - 26 : hero.x + 58), heroDir = crabLeft ? -1 : 1;
+          const x0 = crabSafeX(mc.lastX), crabLeft = x0 + 32 < cat.x + 48, tx = crabSafeX(crabLeft ? cat.x - 26 : cat.x + 58), catDir = crabLeft ? -1 : 1;
           const dist = abs(tx - x0), approach = clamp4(round(dist / 7), 3, 36), flee = clamp4(round(dist / 10), 4, 28);
           mc.act = {
             type: "chase",
             start: tickIdx + 1,
-            segs: [mkSeg(approach, x0, tx, "walk"), mkSeg(6, tx, tx, "wave", { face: -heroDir }), mkSeg(flee, tx, x0, "walk", { hop: true })]
+            segs: [mkSeg(approach, x0, tx, "walk"), mkSeg(6, tx, tx, "wave", { face: -catDir }), mkSeg(flee, tx, x0, "walk", { hop: true })]
           };
           const serial = crabSerial += 1, t0 = (approach + 1) * TICK;
-          const alive = () => serial === crabSerial && !disposed && !reducedMotion && actors[hero.id] === hero && !hero.dragging && !hero.stackedOn && !dozing;
+          const alive = () => serial === crabSerial && !disposed && !reducedMotion && actors[cat.id] === cat && !cat.dragging && !cat.stackedOn && !dozing;
           later(t0, () => {
             if (alive()) {
-              startClip(hero, "wow", 500, { sym: "bang" });
+              startClip(cat, "wow", 500, { sym: "bang" });
               renderAllFrames();
             }
           });
           later(t0 + 500, () => {
-            if (alive()) startClip(hero, "walk", 1200, { patrolDir: heroDir, mirror: heroDir > 0, sym: "spark", symDurationMs: 600 });
+            if (alive()) startClip(cat, "walk", 1200, { patrolDir: catDir, mirror: catDir > 0, sym: "spark", symDurationMs: 600 });
           });
           later(t0 + 1750, () => {
             if (alive()) {
-              startClip(hero, hero.kind === "whale" ? "whaleSpout" : "tilt", 950, hero.kind === "whale" ? { sym: "spark" } : { rot: -9, sym: "q" });
+              startClip(cat, "tilt", 900, { rot: -9, sym: "q" });
               renderAllFrames();
             }
           });
@@ -6717,6 +6743,7 @@ var require_dual_mascot_rig = __commonJS({
             startClip(clawd, "happy", 700, { sym: "spark" });
             renderAllFrames();
           });
+          rb("mini_crabs", 0, now);
           return true;
         };
         const stepAndPaintChromaFx = () => {
@@ -6798,25 +6825,26 @@ var require_dual_mascot_rig = __commonJS({
                 startClip(a, "write", twRem, { face: "left", sym: "note" });
               }
             }
+            if (!a.dragging && !a.ballisticActive && !a.leap && !a.stackedOn && a.y < -0.4) startEntityBallistic(a, 0, 0, { noSnap: true });
             let pose = resolvePoseFor(a, now);
             const st = seqStep(a);
             if (pose === "walk" && !a.dragging && !a.stackedOn && !a.leap && now < a.overrideUntil && !reducedMotion && a.walkStepTick !== tickIdx) {
               a.walkStepTick = tickIdx;
               movedAny = true;
-              const { minAx, maxAx } = actorBoundsX();
+              const { lo, hi } = entBounds(false);
               const stepPx = now < a.passBoostUntil ? 1.4 * 1.55 : 1.4;
-              a.x = clampActorX(a.x + a.patrolDir * stepPx);
-              if (a.x <= minAx + 2 || a.x >= maxAx - 2) a.patrolDir *= -1;
+              a.x = clamp4(a.x + a.patrolDir * stepPx, lo, hi);
+              if (a.x <= lo + 2 || a.x >= hi - 2) a.patrolDir *= -1;
               if (hasStack) syncStack();
             }
             if (a.stackedOn && a.perchUntil > 0 && now >= a.perchUntil && !a.dragging) {
               a.perchUntil = 0;
               const prevY = footYOf(a);
-              const jumpDir = a.kind === "whale" ? 1 : -1;
+              const jumpDir = a.kind === "cat" ? 1 : -1;
               a.stackedOn = null;
               rstEnt(a, { keepFly: true });
               a.y = prevY;
-              startBallistic(a, jumpDir * 2.8, -3.6, { noSnap: true });
+              startEntityBallistic(a, jumpDir * 2.8, -3.6, { noSnap: true });
             }
             if (a.leap && !a.dragging) {
               const lp = a.leap;
@@ -6872,13 +6900,13 @@ var require_dual_mascot_rig = __commonJS({
             const earTwitch = inspectState ? null : forcedTwitch || fx.earTwitch;
             const clawSnap = inspectState ? null : fx.clawSnap;
             const eyeScan = inspectState ? 0 : a.eyeScan || fx.glance;
-            const isChromaHero = a.kind === "whale" && prismaticCoat;
-            const phaseBucket = isChromaHero ? round(chromaPhase * 12) : 0;
-            const crownSparkPhase = isChromaHero ? floor(tickIdx / 2) % 10 : -1;
+            const isChromaCat = a.kind === "cat" && prismaticCoat;
+            const phaseBucket = isChromaCat ? round(chromaPhase * 12) : 0;
+            const earSparkPhase = isChromaCat ? floor(tickIdx / 2) % 10 : -1;
             const flip = inspectState ? inspectState.mirror : !!a.mirror;
             const snappedTy = round(Number(nodOffset || 0) / PX) * PX;
             const rc = a.lastRender, cw = a.canvas.width, ch = a.canvas.height;
-            const ek = !inspectState && !st && !a.dragging && !a.ballisticActive && !a.leap && !(a.y < -3) && (effectivePose === "idle" || effectivePose === "sleep" || effectivePose === "loaf") ? [effectivePose, effectivePose === "idle" ? a.kind === "clawd" || reducedMotion ? 0 : floor(localTick / 3) & 1 : effectivePose === "loaf" && (a.kind === "cat" || a.kind === "whale") ? floor(localTick / 4) & 1 : 0, sym, blinkStage, breath, earTwitch, clawSnap, eyeScan, crystalActive && (cBob ? 2 : 1), noSh, flip, hasRider, isChromaHero && `${phaseBucket}_${crownSparkPhase}`, rimSig, eSig, round(a.x), round(a.stackedOn ? footYOf(a) : a.y || 0)].join("|") : null;
+            const ek = !inspectState && !st && !a.dragging && !a.ballisticActive && !a.leap && !(a.y < -3) && (effectivePose === "idle" || effectivePose === "sleep" || effectivePose === "loaf") ? [effectivePose, effectivePose === "idle" ? a.kind === "clawd" || reducedMotion ? 0 : floor(localTick / 3) & 1 : effectivePose === "loaf" && a.kind === "cat" ? floor(localTick / 4) & 1 : 0, sym, blinkStage, breath, earTwitch, clawSnap, eyeScan, crystalActive && (cBob ? 2 : 1), noSh, flip, hasRider, isChromaCat && `${phaseBucket}_${earSparkPhase}`, rimSig, eSig, round(a.x), round(a.stackedOn ? footYOf(a) : a.y || 0), a.kind === "clawd" && winter ? 1 : 0].join("|") : null;
             if (ek && rc.poseKey === effectivePose && rc.ek === ek && rc.cw === cw && rc.ch === ch) {
               perfStats.canvasSkips += 1;
               perfStats.evalSkips += 1;
@@ -6897,31 +6925,28 @@ var require_dual_mascot_rig = __commonJS({
               crystalBob: cBob,
               eyeScan,
               noShadow: noSh,
+              winter: a.kind === "clawd" && winter,
               dir: a.faceDir || (a.vx < 0 || a.patrolDir < 0 ? "left" : "right")
             });
-            if (isChromaHero && !reducedMotion && (a.dragging || a.leap || a.y < -3 || st?.lift || effectivePose === "walk" && now < a.overrideUntil)) {
-              spawnChromaBurst(entCx(a), footYOf(a) - 6, 1, true);
-            }
+            if (isChromaCat && !reducedMotion && (a.dragging || a.leap || a.y < -3 || st?.lift || effectivePose === "walk" && now < a.overrideUntil)) spawnChromaBurst(entCx(a), footYOf(a) - 6, 1, true);
             const rulerOn = !!inspectState?.ruler;
             const [bLv, bDir] = inspectState ? [0, 0] : evalRimQ(a);
             const hL = inspectState ? null : a.dragging || a.ballisticActive ? a._habL || null : evalActorHabLight(a, curHabMode, true);
             const hLv = hL ? hL.lv : 0, hDir = hL ? hL.dir : 0, hTone = hL ? hL.tone : "amber", hDark = hL ? hL.dark : true;
-            const tintState = `${a.kind}:${crystalActive ? 1 : 0}:${rulerOn ? 1 : 0}:${isChromaHero ? `p${phaseBucket}_${crownSparkPhase}` : "0"}${bLv ? `:r${bLv}_${bDir}_${rim.t}_${rim.d ? 1 : 0}` : ""}${hLv ? `:h${hLv}_${hDir}_${hTone}_${hDark ? 1 : 0}` : ""}`;
+            const tintState = `${a.kind}:${crystalActive ? 1 : 0}:${rulerOn ? 1 : 0}:${isChromaCat ? `p${phaseBucket}_${earSparkPhase}` : "0"}${bLv ? `:r${bLv}_${bDir}_${rim.t}_${rim.d ? 1 : 0}` : ""}${hLv ? `:h${hLv}_${hDir}_${hTone}_${hDark ? 1 : 0}` : ""}`;
             const frameIdx = computeLayersFrameIdx(layers);
             rc.ek = ek;
             if (rc.poseKey === effectivePose && rc.frameIdx === frameIdx && rc.flip === flip && rc.tintState === tintState && rc.tyPx === snappedTy && rc.sqW === sqW && rc.sqH === sqH && rc.cw === cw && rc.ch === ch) {
               perfStats.canvasSkips += 1;
             } else {
               Object.assign(rc, { poseKey: effectivePose, frameIdx, flip, tintState, tyPx: snappedTy, sqW, sqH, cw, ch });
-              const colorResolver = isChromaHero ? (ch2, gx, gy, pal) => ch2 === "#" ? evalChromaColorAt(gx, gy, chromaPhase, false) : ch2 === "s" ? evalChromaColorAt(gx, gy, chromaPhase, true) : pal[ch2] : null;
-              const overlayPainter = rulerOn || isChromaHero && (crownSparkPhase < 3 || crownSparkPhase >= 5 && crownSparkPhase < 8) ? (c2, oxG, oyG, pxS) => {
-                if (isChromaHero && (crownSparkPhase < 3 || crownSparkPhase >= 5 && crownSparkPhase < 8)) {
-                  const onCrown = crownSparkPhase < 3;
-                  const sx = (oxG + (onCrown ? 7 : 16)) * pxS;
-                  const sy = (oyG + (onCrown ? -1 : 0)) * pxS;
+              const colorResolver = isChromaCat ? (ch2, gx, gy, pal) => ch2 === "#" ? evalChromaColorAt(gx, gy, chromaPhase, false) : ch2 === "s" ? evalChromaColorAt(gx, gy, chromaPhase, true) : pal[ch2] : null;
+              const overlayPainter = rulerOn || isChromaCat && (earSparkPhase < 3 || earSparkPhase >= 5 && earSparkPhase < 8) ? (c2, oxG, oyG, pxS) => {
+                if (isChromaCat && (earSparkPhase < 3 || earSparkPhase >= 5 && earSparkPhase < 8)) {
+                  const leftEar = earSparkPhase < 3, sx = (oxG + (leftEar ? 2 : 13)) * pxS, sy = (oyG - 3) * pxS;
                   c2.fillStyle = "#FFFFFF";
                   c2.fillRect(sx, sy, pxS, pxS);
-                  if (crownSparkPhase === 1 || crownSparkPhase === 6) {
+                  if (earSparkPhase === 1 || earSparkPhase === 6) {
                     c2.fillRect(sx - pxS, sy, pxS, pxS);
                     c2.fillRect(sx + pxS, sy, pxS, pxS);
                     c2.fillRect(sx, sy - pxS, pxS, pxS);
@@ -6953,11 +6978,17 @@ var require_dual_mascot_rig = __commonJS({
                 }
                 if (hLv > 0) {
                   const p = RIM_PALS[hTone] || RIM_PALS.amber, o = hDark ? 0 : 2, lv = hLv / 10 * (bLv > 0 ? 0.85 : 1);
-                  const gx = (oxG + 8) * pxS + hDir * 12, gy = (oyG + 6) * pxS;
-                  paintG(gx, gy, 32, 0, (oyG - 2) * pxS, cw2, 13 * pxS, p[o], 0.42 * lv, p[o + 1], 0.18 * lv, 0.52);
-                  if (hDir !== 0) {
-                    const ex = (oxG + (hDir > 0 ? 14 : 1)) * pxS;
-                    paintG(ex + pxS * 0.5, gy, 20, ex - pxS, (oyG - 1) * pxS, pxS * 3, 11 * pxS, p[o], 0.34 * lv);
+                  const topY = (oyG - 2) * pxS, bodyH = 12 * pxS, midY = (oyG + 5) * pxS;
+                  if (hDir) {
+                    const pos = hDir > 0, rx1 = pos ? (oxG + 10.5) * pxS : 0;
+                    paintG((oxG + (pos ? 16.5 : -0.5)) * pxS, midY, 7 * pxS, rx1, topY, pos ? cw2 - rx1 : (oxG + 5.5) * pxS, bodyH, p[o], 0.36 * lv, p[o + 1], 0.14 * lv, 0.48);
+                    paintG((oxG + (pos ? 15.5 : 0.5)) * pxS, midY, 4.5 * pxS, (oxG + (pos ? 13.5 : -1)) * pxS, topY, 3.5 * pxS, bodyH, p[o], 0.44 * lv);
+                  } else {
+                    paintG((oxG + 8) * pxS, (oyG - 2.5) * pxS, 9.5 * pxS, (oxG - 0.5) * pxS, (oyG - 3.5) * pxS, 17 * pxS, 5 * pxS, p[o], 0.3 * lv, p[o + 1], 0.11 * lv, 0.55);
+                    paintG((oxG - 0.5) * pxS, midY, 5 * pxS, (oxG - 0.5) * pxS, (oyG - 1) * pxS, 2.8 * pxS, 11 * pxS, p[o], 0.28 * lv);
+                    paintG((oxG + 16.5) * pxS, midY, 5 * pxS, (oxG + 13.7) * pxS, (oyG - 1) * pxS, 2.8 * pxS, 11 * pxS, p[o], 0.28 * lv);
+                    c2.globalCompositeOperation = "destination-over";
+                    paintG((oxG + 8) * pxS, midY, 12.5 * pxS, 0, (oyG - 5) * pxS, cw2, 16 * pxS, p[o], 0.16 * lv, p[o + 1], 0.06 * lv, 0.52);
                   }
                 }
                 c2.restore();
@@ -6983,7 +7014,7 @@ var require_dual_mascot_rig = __commonJS({
           }
           if (miniPileEnabled) {
             syncMiniDom(true);
-            const { minPx: crabMinX, maxPx: crabMaxPx } = crabBoundsPx();
+            const { lo: crabMinX, hi: crabMaxPx } = entBounds(true);
             if (!reducedMotion && !dozing && yieldMode !== "peek" && lastCrabStepTick !== tickIdx) {
               lastCrabStepTick = tickIdx;
               const freeCorridorCrabs = miniCrabs.filter((mc) => !mc.dragging && !mc.ballisticActive && !mc.stackedOn && !mc.leap && mc.y === 0);
@@ -7006,7 +7037,7 @@ var require_dual_mascot_rig = __commonJS({
                 const prevY = footYOf(mc), jumpDir = idx % 2 === 0 ? -1 : 1;
                 mc.stackedOn = null;
                 mc.y = prevY;
-                startMiniBallistic(mc, jumpDir * 2.8, -3.6, { noSnap: true });
+                startEntityBallistic(mc, jumpDir * 2.8, -3.6, { noSnap: true });
               }
               if (mc.leap && !mc.dragging) {
                 const lp = mc.leap, k = min(1, (tickIdx - lp.startTick + 1) / max(1, lp.ticks));
@@ -7068,6 +7099,13 @@ var require_dual_mascot_rig = __commonJS({
               }
               applyMiniTransform(mc, targetX, targetY, mz, mc.dragging || mc.ballisticActive ? mc.rot : 0);
             });
+          } else {
+            miniCrabs.forEach((mc) => {
+              mc.act = mc.stackedOn = null;
+              mc.dragging = mc.ballisticActive = false;
+              mc.rot = mc.y = 0;
+            });
+            syncMascotDragRootAttr();
           }
           const draggingMain = mains.find((a) => a.dragging);
           if (movedAny || draggingMain || hasStack || miniPileEnabled || mains.some((a) => a.leap || a.ballisticActive)) {
@@ -7146,25 +7184,24 @@ var require_dual_mascot_rig = __commonJS({
           }
           resetHomePositions(false);
         }
-        const toggleChromaResonance = (now, targetHero = null) => {
+        const toggleChromaResonance = (now, targetCat = null) => {
           prismaticCoat = !prismaticCoat;
           writeChromaSaved(prismaticCoat);
-          const hero = targetHero || actors.whale || activeMainActors().find((a) => a.kind === "whale") || leaderActor();
-          if (!hero) return;
-          rstEnt(hero);
-          const heroCx = entCx(hero);
-          const heroFootY = footYOf(hero);
+          const cat = targetCat || actors.cat || activeMainActors().find((a) => a.kind === "cat") || leaderActor();
+          if (!cat) return;
+          rstEnt(cat);
+          const catCx = entCx(cat);
+          const catFootY = footYOf(cat);
           if (prismaticCoat) {
-            spawnChromaBurst(heroCx, heroFootY - 18, 12, false);
-            if (hero.kind === "whale") startClip(hero, "whaleSpout", 1500, { sym: "spark" });
-            else playSeq(hero, hopSteps("spinHop"));
-            hero.sym = "spark";
-            hero.symUntil = now + 1500;
-            recordInteraction("chromaAwaken", hero.id, now);
+            spawnChromaBurst(catCx, catFootY - 18, 12, false);
+            playSeq(cat, hopSteps("spinHop"));
+            cat.sym = "spark";
+            cat.symUntil = now + 1500;
+            recordInteraction("chromaAwaken", cat.id, now);
           } else {
-            spawnChromaBurst(heroCx, heroFootY - 16, 6, true);
-            startClip(hero, hero.kind === "whale" ? "whaleSpout" : "groom", 900, { sym: "note" });
-            recordInteraction("chromaRest", hero.id, now);
+            spawnChromaBurst(catCx, catFootY - 16, 6, true);
+            startClip(cat, "groom", 800, { sym: "note" });
+            recordInteraction("chromaRest", cat.id, now);
           }
         };
         const isActorSleepingPose = (a, now = nowMs()) => {
@@ -7177,7 +7214,11 @@ var require_dual_mascot_rig = __commonJS({
           if (!actor) return;
           const now = nowMs(), woke = Boolean(actor._wokeOnDown || isActorSleepingPose(actor, now));
           actor._wokeOnDown = false;
-          if (dozing && !isHostSleeping() && !isDocHidden()) setDozing(false, now);
+          if (dozing && !isHostSleeping() && !isDocHidden()) {
+            dozing = false;
+            dAt = 0;
+            lastActivityAt = now;
+          }
           if (woke) actor.awakeUntil = now + 2e4;
           markActivity();
           if (fromPointer && woke) {
@@ -7190,12 +7231,8 @@ var require_dual_mascot_rig = __commonJS({
             renderAllFrames(now);
             return;
           }
-          if (actor.kind === "whale") {
+          if (actor.kind === "cat") {
             const towerLen = getTowerMembers(actor.id).length;
-            if (towerLen >= 4) {
-              chromaGates.tuned = true;
-              chromaGates.forged = true;
-            }
             if (towerLen >= 2 && (prismaticCoat || chromaGates.tuned && chromaGates.forged)) {
               while (chromaTapTimes.length && now - chromaTapTimes[0] > 2600) chromaTapTimes.shift();
               chromaTapTimes.push(now);
@@ -7206,7 +7243,8 @@ var require_dual_mascot_rig = __commonJS({
                 renderAllFrames(now);
                 return;
               }
-              startClip(actor, "whaleSpout", 650, { sym: "spark" });
+              startClip(actor, "happy", 550, { sym: "spark" });
+              rb("poke", actor.kind, now);
               renderAllFrames(now);
               return;
             }
@@ -7218,7 +7256,7 @@ var require_dual_mascot_rig = __commonJS({
           if (actor.pokeCount === 1) {
             const firstPose = actor.kind === "cat" && random() < 0.45 ? "groom" : actor.kind === "dragon" && random() < 0.55 ? "dragonFlame" : actor.kind === "whale" && random() < 0.55 ? "whaleSpout" : "happy";
             startClip(actor, firstPose, firstPose === "dragonFlame" || firstPose === "whaleSpout" ? 1400 : 750, { sym: "spark" });
-            if (fromPointer && !inTower) startBallistic(actor, 0, -4.4, { anticipate: true });
+            if (fromPointer && !inTower) startEntityBallistic(actor, 0, -4.4, { anticipate: true });
           } else if (actor.pokeCount === 2) {
             actor.flying += 1;
             actor.seq = null;
@@ -7228,12 +7266,13 @@ var require_dual_mascot_rig = __commonJS({
             startClip(actor, "tilt", 1100, { rot: -9, sym: "q" });
           } else if (actor.pokeCount === 4) {
             startClip(actor, "wow", 950, { sym: "bang" });
-            if (fromPointer && !inTower) startBallistic(actor, 0, -3.2, { anticipate: true });
+            if (fromPointer && !inTower) startEntityBallistic(actor, 0, -3.2, { anticipate: true });
           } else {
             actor.flying += 1;
             actor.pokeCount = 0;
             startClip(actor, "sulk", 3200, { mirror: true, sym: "vein" });
           }
+          rb("poke", actor.kind, now);
           renderAllFrames(now);
         };
         const DAILY_BASE = "letter,plant,butterfly,walk".split(",");
@@ -7261,7 +7300,7 @@ var require_dual_mascot_rig = __commonJS({
           return pool[pool.length - 1];
         };
         const EGGS = ["onFire", "cheerSticks", "rickroll", "siren"];
-        const DUETS = [["chatGreet", 0.4], ["lookNod", 0.25], ["whalePlay", 0.2], ["readAlong", 0.15]];
+        const DUETS = [["chatGreet", 0.4], ["lookNod", 0.25], ["catRub", 0.2], ["readAlong", 0.15]];
         const pickDuet = () => {
           let r = random();
           for (const [k, w] of DUETS) if ((r -= w) < 0) return k;
@@ -7299,22 +7338,21 @@ var require_dual_mascot_rig = __commonJS({
               [0, "crabsWave"]
             ]
           }),
-          whalePlay: (ctx) => {
-            const hero = ctx.mains.find((a) => a.kind === "whale") || ctx.mains.find((a) => a.kind === "cat");
-            const buddy = ctx.mains.find((a) => a !== hero && a.kind === "clawd") || ctx.mains.find((a) => a !== hero);
-            if (!hero || !buddy) return THEATER_SCRIPTS.chatGreet(ctx);
-            const dir = buddy.x < hero.x ? -1 : 1;
-            const wt = min(16, round(max(0, abs(buddy.x - hero.x) - 46) / 1.4));
+          catRub: (ctx) => {
+            const cat = ctx.mains.find((a) => a.kind === "cat");
+            const buddy = ctx.mains.find((a) => a !== cat && a.kind === "clawd") || ctx.mains.find((a) => a !== cat);
+            if (!cat || !buddy) return THEATER_SCRIPTS.chatGreet(ctx);
+            const dir = buddy.x < cat.x ? -1 : 1;
+            const wt = min(16, round(max(0, abs(buddy.x - cat.x) - 46) / 1.4));
             const wm = wt * TICK;
             const steps = [];
-            if (wt >= 2) steps.push([0, hero.id, "walk", wm, { patrolDir: dir }]);
-            steps.push([wm, hero.id, hero.kind === "whale" ? "whaleSpout" : "groom", 1600, { mirror: dir < 0 }]);
+            if (wt >= 2) steps.push([0, cat.id, "walk", wm, { patrolDir: dir }]);
+            steps.push([wm, cat.id, "groom", 1600, { mirror: dir < 0 }]);
             steps.push([wm + 400, buddy.id, "pet", 1300, { sym: "heart" }]);
-            if (wt >= 2) steps.push([wm + 1700, hero.id, "walk", wm, { patrolDir: -dir }]);
+            if (wt >= 2) steps.push([wm + 1700, cat.id, "walk", wm, { patrolDir: -dir }]);
             steps.push([wm * 2 + 1800, "resetHome"]);
             return { dur: wm * 2 + 2e3, steps };
-          },
-          catRub: (ctx) => THEATER_SCRIPTS.whalePlay(ctx)
+          }
         };
         const runDuet = (name) => {
           const now = nowMs();
@@ -7419,10 +7457,6 @@ var require_dual_mascot_rig = __commonJS({
               rstEnt(mover, { keepFly: true });
               mover.stackedOn = top.id;
               mover.y = mover.perchUntil = 0;
-              if (getTowerMembers(mover.id).length >= 4) {
-                chromaGates.tuned = true;
-                chromaGates.forged = true;
-              }
               if (!isMiniEnt(mover)) {
                 mover.overridePose = "happy";
                 mover.overrideUntil = now + 950;
@@ -7431,6 +7465,7 @@ var require_dual_mascot_rig = __commonJS({
                 playSeq(mover, [["happy", 1, 2, -1]]);
               }
               syncStack();
+              rb("tower_stack", "t:" + top.id, now);
               renderAllFrames(now);
               return true;
             }
@@ -7461,12 +7496,13 @@ var require_dual_mascot_rig = __commonJS({
             return;
           }
           const settleId = subRoot.flying += 1;
+          subRoot.flightOwner = settleId;
           subRoot.ballisticActive = true;
           syncDirectMotionDomAttr(subRoot, isMiniEnt(subRoot) ? subRoot.canvas : subRoot.el);
           let vy = 0.65, prev = nowMs();
           const step = (now) => {
             if (disposed || settleId !== subRoot.flying || subRoot.dragging) {
-              if (disposed || subRoot.dragging) subRoot.ballisticActive = false;
+              if (disposed || subRoot.dragging || subRoot.flightOwner === settleId) subRoot.ballisticActive = false;
               return;
             }
             const k = max(0.5, min(2.5, (now - prev) / 16.6667));
@@ -7612,6 +7648,7 @@ var require_dual_mascot_rig = __commonJS({
         };
         const launchEntity = (ent, vx0, vy0, bopts = {}) => {
           const mini = isMiniEnt(ent), flightId = ent.flying += 1;
+          ent.flightOwner = flightId;
           const hasReboundTarget = !mini && typeof bopts.reboundTargetX === "number" && isFin(bopts.reboundTargetX);
           const vLim = mini ? 14 : 18, maxVx = hasReboundTarget ? 64 : vLim;
           let vx = clamp4(vx0, -maxVx, maxVx), vy = clamp4(vy0, -vLim, vLim), bounces = 0, scattered = false;
@@ -7626,14 +7663,11 @@ var require_dual_mascot_rig = __commonJS({
           let prev = nowMs();
           const step = (now) => {
             if (disposed || flightId !== ent.flying || ent.dragging) {
-              if (disposed || ent.dragging) ent.ballisticActive = false;
+              if (disposed || ent.dragging || ent.flightOwner === flightId) ent.ballisticActive = false;
               return;
             }
             if (isDocHidden() || isHostSleeping() || parked) {
-              if (hasReboundTarget) {
-                const { minAx, maxAx } = actorBoundsX();
-                ent.x = clamp4(bopts.reboundTargetX, minAx, maxAx);
-              }
+              if (hasReboundTarget) ent.x = clampActorX(bopts.reboundTargetX);
               if (!mini) ent.reboundNoBump = false;
               rstEnt(ent, { keepFly: true });
               ent.y = 0;
@@ -7649,7 +7683,7 @@ var require_dual_mascot_rig = __commonJS({
             const drag = Math.pow(mini ? 0.985 : 0.988, k);
             vx *= drag;
             vy *= drag;
-            const { minAx: mainMinX, maxAx: mainMaxX } = actorBoundsX();
+            const { lo: mainMinX, hi: mainMaxX } = entBounds(false);
             if (mini) {
               const { minX, maxX } = stageBoundsX(), hw = entHalfW(ent);
               let cx = entCx(ent) + vx * k;
@@ -7727,6 +7761,7 @@ var require_dual_mascot_rig = __commonJS({
                   if (ent.throws >= 3) {
                     ent.throws = 0;
                     startClip(ent, "angry", 1400 + seqTotalMs(steps), { sym: "vein" });
+                    rb("toss_angry", ent.kind, now);
                   }
                 }
                 enforceGroundSeparation();
@@ -7776,8 +7811,45 @@ var require_dual_mascot_rig = __commonJS({
           }
           launchEntity(ent, vx0, vy0, bopts);
         };
-        const startBallistic = startEntityBallistic, startMiniBallistic = startEntityBallistic;
         const dragReleaseHooks = [];
+        const releaseAllDrags = () => {
+          for (const fn of dragReleaseHooks) try {
+            fn();
+          } catch {
+          }
+        };
+        let sbYield = false;
+        const setSbYield = (next) => {
+          const flag = !!next && !disposed;
+          if (sbYield === flag) return;
+          sbYield = flag;
+          setOptA(hostEl, "data-ag-mascot-sb-yield", sbYield, "1");
+          if (sbYield) releaseAllDrags();
+        };
+        const isPtOverScrollBottom = (x, y) => {
+          if (disposed || !hostEl || !isFin(x) || !isFin(y)) return false;
+          if (!sbYield && isFn(hostEl.getBoundingClientRect)) {
+            try {
+              const hr = hostEl.getBoundingClientRect();
+              if (hr && hr.width > 0 && hr.height > 0 && (x < hr.left - 24 || x > hr.right + 24 || y < hr.top - 48 || y > hr.bottom + 24)) return false;
+            } catch {
+            }
+          }
+          const scope = hostEl.closest?.('[data-testid="conversation-view"],[data-tiling-pane],[data-side-panel-body]') || doc;
+          const btns = scope?.querySelectorAll?.(".agy-scroll-bottom");
+          if (!btns?.length) return false;
+          for (const b of btns) {
+            if (!b || b.hidden || b.getAttribute?.("aria-hidden") === "true") continue;
+            try {
+              const cs = win?.getComputedStyle?.(b);
+              if (cs && (cs.display === "none" || cs.visibility === "hidden" || cs.pointerEvents === "none" || isFin(parseFloat(cs.opacity)) && parseFloat(cs.opacity) <= 0.05)) continue;
+              const br = b.getBoundingClientRect?.();
+              if (br && br.width > 1 && br.height > 1 && x >= br.left - 4 && x <= br.right + 4 && y >= br.top - 4 && y <= br.bottom + 4) return true;
+            } catch {
+            }
+          }
+          return false;
+        };
         let dragRafPending = false, dragRafId = 0, typeRaf = 0;
         const schedTypeRender = () => {
           if (!disposed && !typeRaf) typeRaf = rAF(() => {
@@ -7812,21 +7884,44 @@ var require_dual_mascot_rig = __commonJS({
         };
         const bindEntityPointer = (ent) => {
           const mini = isMiniEnt(ent), domNode = mini ? ent.canvas : ent.el, dragThreshold = mini ? 2.5 : 7;
-          let downX = 0, downY = 0, startX = 0, startY = 0, cachedA = 720, cachedB = 680;
-          let lastMoveX = 0, lastMoveY = 0, lastMoveT = 0, moved = false, petTimer = 0, petTriggered = false;
+          let downX = 0, downY = 0, startX = 0, startY = 0, cachedA = 0, cachedB = 680;
+          let lastMoveT = 0, moved = false, petTimer = 0, petTriggered = false, pid = null, lastEv = null;
+          const bad = (e) => pid != null && e?.pointerId != null && e.pointerId !== pid;
+          const endP = (p) => {
+            const id = pid ?? p;
+            clearTimeout(petTimer);
+            if (lastMoveT) {
+              lastMoveT = 0;
+              bindEvs(win, winEvs, false, true);
+            }
+            pid = lastEv = null;
+            if (id != null) try {
+              ent.el?.releasePointerCapture?.(id);
+            } catch {
+            }
+          };
           const onDown = (evt) => {
-            if (yieldMode === "peek" || evt.button !== 0 || mini && !miniPileEnabled) return;
+            if (yieldMode === "peek" || sbYield || evt.button !== 0 || mini && !miniPileEnabled) return;
+            if (isPtOverScrollBottom(evt.clientX, evt.clientY)) {
+              setSbYield(true);
+              return;
+            }
             evt.preventDefault();
             evt.stopPropagation();
             if (!mini && evt.altKey) {
               feedActor(ent, "coffee");
               return;
             }
-            try {
-              ent.el.setPointerCapture?.(evt.pointerId);
+            if (lastMoveT) onEnd();
+            const downNow = nowMs();
+            pid = evt.pointerId ?? null;
+            lastEv = null;
+            lastMoveT = downNow;
+            if (pid != null) try {
+              ent.el.setPointerCapture?.(pid);
             } catch {
             }
-            const downNow = nowMs();
+            bindEvs(win, winEvs, true, true);
             if (ent.glideUntil && downNow < ent.glideUntil) {
               ent.glideSeq = (ent.glideSeq || 0) + 1;
               ent.glideUntil = 0;
@@ -7838,38 +7933,32 @@ var require_dual_mascot_rig = __commonJS({
                 }
               } catch {
               }
-              if (mini) {
-                if (ent.el?.style) ent.el.style.transition = "";
-              } else {
-                for (const cid of getTowerMembers(ent.id)) {
-                  const member = getEnt(cid);
-                  if (!member) continue;
-                  member.glideSeq = (member.glideSeq || 0) + 1;
-                  member.glideUntil = 0;
-                  if (member.el?.style) member.el.style.transition = "";
-                }
-                syncTower(ent);
+              for (const cid of mini ? [ent.id] : getTowerMembers(ent.id)) {
+                const m = getEnt(cid);
+                if (!m) continue;
+                m.glideSeq = (m.glideSeq || 0) + 1;
+                m.glideUntil = 0;
+                if (m.el?.style) m.el.style.transition = "";
               }
+              if (!mini) syncTower(ent);
             }
             if (!mini) ent.reboundNoBump = false;
-            if (mini) {
-              const { minX, maxX } = stageBoundsX(), hw = entHalfW(ent);
-              cachedA = minX + hw;
-              cachedB = maxX - hw;
-              startX = entCx(ent);
-            } else {
-              cachedA = readStageWidth();
-              startX = ent.x;
-            }
-            downX = lastMoveX = evt.clientX;
-            downY = lastMoveY = evt.clientY;
+            const b = entBounds(mini);
+            cachedA = b.lo;
+            cachedB = b.hi;
+            startX = mini ? entCx(ent) - 32 : ent.x;
+            downX = evt.clientX;
+            downY = evt.clientY;
             startY = ent.stackedOn ? footYOf(ent) : ent.y || 0;
-            lastMoveT = downNow;
             moved = petTriggered = false;
             if (!mini) {
               ent._wokeOnDown = isActorSleepingPose(ent, downNow);
               if (ent._wokeOnDown) ent.awakeUntil = downNow + 2e4;
-              if (dozing && !isHostSleeping() && !isDocHidden()) setDozing(false, downNow);
+              if (dozing && !isHostSleeping() && !isDocHidden()) {
+                dozing = false;
+                dAt = 0;
+                lastActivityAt = downNow;
+              }
             }
             markActivity();
             rstEnt(ent);
@@ -7879,13 +7968,19 @@ var require_dual_mascot_rig = __commonJS({
                 if (!moved && !disposed) {
                   petTriggered = true;
                   startClip(ent, "pet", 1100, { sym: "heart" });
+                  rb("pet", ent.kind);
                   renderAllFrames();
                 }
               }, 360);
             }
           };
           const onMove = (evt) => {
-            if (lastMoveT === 0) return;
+            if (!lastMoveT || evt === lastEv || bad(evt)) return;
+            lastEv = evt;
+            if (evt.buttons != null && !(evt.buttons & 1)) {
+              onEnd();
+              return;
+            }
             const dxTotal = evt.clientX - downX, dyTotal = evt.clientY - downY;
             let justStarted = false;
             if (!moved && Math.hypot(dxTotal, dyTotal) > dragThreshold) {
@@ -7904,39 +7999,34 @@ var require_dual_mascot_rig = __commonJS({
             }
             if (!moved) return;
             evt.stopPropagation?.();
-            const now = nowMs(), dt = max(4, now - lastMoveT);
-            ent.vx = ent.vx * 0.4 + (evt.clientX - lastMoveX) / dt * 16 * 0.6;
-            ent.vy = ent.vy * 0.4 + (evt.clientY - lastMoveY) / dt * 16 * 0.6;
-            ent.rot = clamp4(-ent.vx * 0.7, -14, 14);
-            lastMoveX = evt.clientX;
-            lastMoveY = evt.clientY;
+            const now = nowMs(), dt = max(4, now - lastMoveT), prevY = justStarted ? startY : ent.y || 0, nextY = clamp4(startY + dyTotal, -180, 0);
+            const nextX = clamp4(startX + dxTotal, cachedA, cachedB), prevX = justStarted ? startX : mini ? ent.px : ent.x;
+            const vx = ent.vx = ent.vx * 0.4 + (nextX - prevX) / dt * 9.6;
+            ent.vy = ent.vy * 0.4 + (nextY - prevY) / dt * 9.6;
+            ent.rot = clamp4(-vx * 0.7, -14, 14);
             lastMoveT = now;
-            const nextY = clamp4(startY + dyTotal, -180, 0);
+            ent.y = nextY;
             if (mini) {
-              const nextPx = clamp4(startX + dxTotal, cachedA, cachedB) - 32;
-              ent.px = nextPx;
-              ent.lastX = round(nextPx);
-              ent.y = nextY;
-              applyMiniTransform(ent, snapCoord(nextPx, true), snapCoord(nextY, true), "39", ent.rot);
+              ent.px = nextX;
+              ent.lastX = round(nextX);
+              applyMiniTransform(ent, snapCoord(nextX, true), snapCoord(nextY, true), "39", ent.rot);
             } else {
-              const { minAx, maxAx } = actorBoundsX(cachedA);
-              ent.x = clamp4(startX + dxTotal, minAx, maxAx);
-              ent.y = nextY;
+              ent.x = nextX;
               applyActorTransform(ent, now);
             }
-            if (justStarted) renderAllFrames(now);
-            else scheduleDragRender();
+            justStarted ? renderAllFrames(now) : scheduleDragRender();
             if (!mini && !reducedMotion && ent.dragging && ent.y > -22) {
+              const av = abs(vx);
               for (const other of activeMainActors()) {
                 if (other === ent || other.dragging || other.stackedOn || other.y !== 0 || abs(ent.x - other.x) >= 38) continue;
-                if (abs(ent.vx) >= 2 && canTriggerPair("dragBump", now, 750)) {
-                  const pushDir = ent.vx >= 0 ? 1 : -1;
+                if (av >= 2 && canTriggerPair("dragBump", now, 750)) {
+                  const pushDir = vx >= 0 ? 1 : -1;
                   startClip(other, "wow", 750, { sym: "bang", face: pushDir > 0 ? "left" : "right" });
-                  startEntityBallistic(other, pushDir * min(5.2, abs(ent.vx) * 0.58), -2.5);
+                  startEntityBallistic(other, pushDir * min(5.2, av * 0.58), -2.5);
                   recordInteraction("dragBump", `${ent.id}->${other.id}`, now);
                   scheduleDragRender();
                   break;
-                } else if (abs(ent.vx) < 2 && canTriggerPair("dragPass", now, 1400)) {
+                } else if (av < 2 && canTriggerPair("dragPass", now, 1400)) {
                   gaze(other, ent.x < other.x ? "left" : "right", 750, false, "note");
                   hop(other, "wave");
                   recordInteraction("dragPass", `${ent.id}->${other.id}`, now);
@@ -7944,63 +8034,55 @@ var require_dual_mascot_rig = __commonJS({
                   break;
                 }
               }
-              if (miniPileEnabled && ent.y > -16 && abs(ent.vx) > 1.4 && canTriggerPair("dragCrab", now, 800) && miniCrabs.some((mc) => !mc.act && !mc.stackedOn && abs(crabHostCenter(mc) - (ent.x + 48)) < 32)) {
+              if (miniPileEnabled && ent.y > -16 && av > 1.4 && canTriggerPair("dragCrab", now, 800) && miniCrabs.some((mc) => !mc.act && !mc.stackedOn && abs(crabHostCenter(mc) - (ent.x + 48)) < 32)) {
                 scatterCrabsNear(ent.x + 48);
                 recordInteraction("crabScatter", ent.id, now);
                 scheduleDragRender();
               }
             }
           };
-          const onUp = (evt) => {
-            if (lastMoveT === 0) return;
-            clearTimeout(petTimer);
-            try {
-              ent.el.releasePointerCapture?.(evt.pointerId);
-            } catch {
-            }
-            const prevMoveT = lastMoveT;
-            lastMoveT = 0;
-            if (moved) {
+          const onEnd = (evt) => {
+            const isUp = evt?.type === "pointerup";
+            if (!lastMoveT && (isUp || !ent.dragging) || bad(evt)) return;
+            const prevMoveT = lastMoveT, wasDrag = moved || !isUp && ent.dragging;
+            moved = ent.dragging = false;
+            endP(evt?.pointerId);
+            if (wasDrag) {
               if (!mini) ent._wokeOnDown = false;
-              ent.dragging = false;
+              if (!isUp) {
+                ent.ballisticActive = false;
+                ent.vx = ent.vy = ent.rot = 0;
+                syncMascotDragRootAttr();
+                syncDirectMotionDomAttr(ent, domNode);
+                if (!disposed) startEntityBallistic(ent, 0, 0, { noSnap: true });
+                return;
+              }
               syncMascotDragRootAttr();
               const pNow = nowMs();
               if (pNow - prevMoveT > 35) ent.vx = ent.vy = 0;
               if (Math.hypot(ent.vx, ent.vy) < 4.5 && trySnapOntoTower(ent, pNow)) {
                 syncDirectMotionDomAttr(ent, domNode);
-                moved = false;
                 return;
               }
               if (!mini) {
-                const wallNow = Date.now();
-                if (wallNow - ent.lastThrowAt > 8e3) ent.throws = 0;
-                ent.throws += 1;
-                ent.lastThrowAt = wallNow;
+                const w = Date.now();
+                ent.throws = w - ent.lastThrowAt > 8e3 ? 1 : ent.throws + 1;
+                ent.lastThrowAt = w;
               }
               const mul = mini ? 0.78 : 0.85;
               startEntityBallistic(ent, ent.vx * mul, ent.vy * mul);
-              moved = false;
               return;
             }
+            if (!isUp) return;
             if (mini) {
               ent.bumpUntilTick = tickIdx + 6;
               ent.passHopUntilTick = tickIdx + 4;
+              rb("mini_crabs");
               renderAllFrames();
             } else if (!petTriggered) triggerPoke(ent, true);
           };
-          const cancelDragOnBlur = () => {
-            if (lastMoveT === 0 && !ent.dragging) return;
-            clearTimeout(petTimer);
-            lastMoveT = 0;
-            if (moved || ent.dragging) {
-              moved = ent.dragging = ent.ballisticActive = false;
-              ent.vx = ent.vy = ent.rot = 0;
-              syncMascotDragRootAttr();
-              syncDirectMotionDomAttr(ent, domNode);
-              if (!disposed) startEntityBallistic(ent, 0, 0, { noSnap: true });
-            }
-          };
-          dragReleaseHooks.push(cancelDragOnBlur);
+          const winEvs = [["pointermove", onMove], ["pointerup", onEnd], ["pointercancel", onEnd]];
+          dragReleaseHooks.push(onEnd);
           const onContextMenu = (evt) => {
             if (!mini && yieldMode !== "peek") {
               evt.preventDefault();
@@ -8008,14 +8090,14 @@ var require_dual_mascot_rig = __commonJS({
               feedActor(ent, "donut");
             }
           };
-          const ptrEvs = [["pointerdown", onDown], ["pointermove", onMove], ["pointerup", onUp], ["pointercancel", onUp]];
+          const ptrEvs = [["pointerdown", onDown], ...winEvs, ["lostpointercapture", onEnd]];
           if (!mini) ptrEvs.push(["contextmenu", onContextMenu]);
-          for (const [ev, fn] of ptrEvs) ent.el.addEventListener(ev, fn);
+          bindEvs(ent.el, ptrEvs, true);
           const unbind = () => {
-            clearTimeout(petTimer);
-            const idx = dragReleaseHooks.indexOf(cancelDragOnBlur);
+            endP();
+            const idx = dragReleaseHooks.indexOf(onEnd);
             if (idx >= 0) dragReleaseHooks.splice(idx, 1);
-            if (ent.el) for (const [ev, fn] of ptrEvs) ent.el.removeEventListener(ev, fn);
+            bindEvs(ent.el, ptrEvs, false);
           };
           ent._pointerCleanup = unbind;
           cleanups.push(unbind);
@@ -8035,19 +8117,6 @@ var require_dual_mascot_rig = __commonJS({
           rmNode(a.el);
           clrDomRef(a);
           if (a.lastRender) a.lastRender.poseKey = null, a.lastRender.cw = a.lastRender.ch = 0;
-        };
-        const removeMiniSupports = () => {
-          for (const crab of miniCrabs) {
-            const rider = findDirectRider(crab.id);
-            if (rider) {
-              rider.stackedOn = crab.stackedOn;
-              if (!rider.stackedOn) rider.y = 0;
-            }
-            rstEnt(crab);
-            crab.stackedOn = null;
-            crab.dragging = false;
-            crab.y = crab.perchUntil = 0;
-          }
         };
         const syncRosterActors = () => {
           const nextSpecs = buildRosterSpecs(roster);
@@ -8076,7 +8145,7 @@ var require_dual_mascot_rig = __commonJS({
             }
           }
           activeIds = nextIds;
-          quadEnabled = roster.d > 0 || roster.k > 0;
+          quadEnabled = roster.d > 0 || roster.w > 0;
           miniPileEnabled = !!roster.minis;
           syncMiniDom(true);
           mascotSpec = encodeMascotSpec(roster);
@@ -8086,18 +8155,13 @@ var require_dual_mascot_rig = __commonJS({
         for (const a of activeMainActors()) bindEntityPointer(a);
         if (miniPileEnabled) miniCrabs.forEach((mc) => mc.el && bindEntityPointer(mc));
         const hasDozeTransition = (now) => activeMainActors().some((a) => a.overridePose && now < a.overrideUntil);
-        const inTrans = () => allActiveEnts().some(
-          (e) => e.dragging || e.ballisticActive || e.leap || !e.stackedOn && e.y < -0.4 || abs(e.vy) > 0.01
+        const inTrans = () => [...activeMainActors(), ...miniCrabs].some(
+          (e) => e.dragging || e.ballisticActive || e.leap || e.y < -0.4 || abs(e.vy) > 0.01
         ) || !!reboundTm;
-        const preventsDozing = () => streaming || hasError || yieldMode !== "none" || inTrans();
         const canDrawNow = () => !isVramSleepState() && !isWindowBlurred() && !isPpOpen();
         const syncPwr = () => {
           if (disposed) return;
-          if (isHostDetached() || parked || isDocHidden() || isHostSleeping()) {
-            syncHeartbeat();
-            reclaimStageVram();
-            return;
-          }
+          if (isVramSleepState()) return syncHeartbeat();
           if (!isAttrB()) {
             wb = false;
             if (dozing) {
@@ -8112,21 +8176,14 @@ var require_dual_mascot_rig = __commonJS({
         const onWBlur = () => {
           if (disposed) return;
           wb = true;
-          for (let i = 0; i < dragReleaseHooks.length; i++) dragReleaseHooks[i]();
+          releaseAllDrags();
           syncHeartbeat();
         };
         const onWFocus = () => {
           wb = false;
           syncPwr();
         };
-        if (win && isFn(win.addEventListener)) {
-          win.addEventListener("blur", onWBlur);
-          win.addEventListener("focus", onWFocus);
-          cleanups.push(() => {
-            win.removeEventListener?.("blur", onWBlur);
-            win.removeEventListener?.("focus", onWFocus);
-          });
-        }
+        regEvs(win, [["blur", onWBlur], ["focus", onWFocus]]);
         const HAB_THEME_ATTRS = ["data-ag-cs-theme", "data-ag-cs-accent", "data-ag-cs-palette", "data-ag-cs-light-preset"];
         const rootAttrs = [WB, PM, PP_OPEN, PERF_M, RESIZE_ATTR, IGN_RM, MOT_A, ...HAB_THEME_ATTRS];
         if (doc?.documentElement) {
@@ -8168,16 +8225,12 @@ var require_dual_mascot_rig = __commonJS({
           }
         }
         const faceToward = (from, to) => !from || !to || to.x >= from.x ? "right" : "left";
-        const isQS = (now = nowMs()) => dozing && !preventsDozing() && !hasDozeTransition(now) && dAt > 0 && now - dAt >= qMs;
-        const isHbPaused = (now = nowMs()) => isHostDetached() || parked || isDocHidden() || isHostSleeping() || isPpOpen() || isWindowBlurred() && (dozing || !inTrans()) || reducedMotion && !inTrans() || isQS(now) && !inTrans();
+        const isQS = (now = nowMs()) => dozing && !stageBusy() && !hasDozeTransition(now) && dAt > 0 && now - dAt >= qMs;
+        const isHbPaused = (now = nowMs()) => isVramSleepState() || isPpOpen() || (isWindowBlurred() || reducedMotion || isQS(now)) && !inTrans();
         const onHeartbeat = () => {
           if (disposed) return;
           const now = nowMs();
-          if (isHbPaused(now)) {
-            syncHeartbeat(now);
-            if (isVramSleepState()) reclaimStageVram();
-            return;
-          }
+          if (isHbPaused(now)) return syncHeartbeat(now);
           tickIdx += 1;
           updateBalance();
           ecoTick(now);
@@ -8187,11 +8240,15 @@ var require_dual_mascot_rig = __commonJS({
         function syncHeartbeat(now = nowMs()) {
           let targetMs = TICK;
           if (disposed || isHbPaused(now)) targetMs = 0;
-          else if (dozing && !preventsDozing() && !hasDozeTransition(now)) targetMs = DOZE_TICK;
+          else if (dozing && !stageBusy() && !hasDozeTransition(now)) targetMs = DOZE_TICK;
           if (targetMs === 0 || dozing || reducedMotion) {
             clearTimeout(theaterTimer);
             theaterTimer = 0;
           } else if (!theaterTimer) scheduleTheater();
+          if (isWindowBlurred() && (chromaSparks.length || !fxCanvasCleared)) {
+            chromaSparks.length = 0;
+            releaseFxCanvas();
+          }
           if (isVramSleepState()) reclaimStageVram();
           if (targetMs === currentTickMs) return;
           if (tickTimer !== null) {
@@ -8206,7 +8263,9 @@ var require_dual_mascot_rig = __commonJS({
         }
         function wakeUp() {
           if (!dozing) return;
-          setDozing(false);
+          dozing = false;
+          dAt = 0;
+          lastActivityAt = nowMs();
           syncHeartbeat();
           activeMainActors().forEach((a, i) => {
             const go = () => {
@@ -8225,7 +8284,8 @@ var require_dual_mascot_rig = __commonJS({
         }
         function startDoze(skipYawn) {
           if (dozing) return;
-          setDozing(true);
+          dozing = true;
+          dAt = nowMs();
           for (const a of activeMainActors()) {
             a.awakeUntil = a.typeWriteUntil = 0;
             if (a.overridePose && a.overridePose !== "dangle") a.overrideUntil = 0;
@@ -8246,7 +8306,7 @@ var require_dual_mascot_rig = __commonJS({
         }
         const bumpSeq = (p) => [["squash", 1, 2, -1, 0], [p, 2, -1, 1, -2], ["idle", 1, 1, -1, 0]];
         const ecoTick = (now) => {
-          if (preventsDozing()) {
+          if (stageBusy()) {
             lastActivityAt = now;
             if (dozing) wakeUp();
             return;
@@ -8348,9 +8408,11 @@ var require_dual_mascot_rig = __commonJS({
           const leader = workers[0] || null;
           if (!leader) {
             crabsWave();
+            rb("camp_handoff", [], now);
             renderAllFrames();
             return;
           }
+          rb("camp_handoff", 1, now);
           const prevList = prevCamp ? campActors(prevCamp).filter((a) => !workers.includes(a)) : [];
           const old = prevList[0] || partnerActor();
           const hasOld = Boolean(old && old !== leader);
@@ -8401,6 +8463,7 @@ var require_dual_mascot_rig = __commonJS({
           }
           mains.forEach((a) => hop(a, "jiggle"));
         };
+        let lastVialWarnAt = 0;
         const SLASH_HANDLERS = {
           plan(workers, partners, fP) {
             for (const w of workers) startClip(w, "slashPlan", 2600);
@@ -8502,6 +8565,24 @@ var require_dual_mascot_rig = __commonJS({
             }
             recordInteraction("effort-tier:" + tier, workers[0].id, nowMs());
           },
+          "vial-high"() {
+            const wallNow = Date.now(), mains = activeMainActors();
+            if (wallNow - lastVialWarnAt < 6e5 || !mains.length) return;
+            lastVialWarnAt = wallNow;
+            const leftPet = mains.reduce((best, cur) => cur.x < best.x ? cur : best, mains[0]);
+            if (leftPet.dragging || leftPet.stackedOn) return;
+            const origX = leftPet.x;
+            if (!reducedMotion) leftPet.x = clampActorX(16);
+            startClip(leftPet, "worry", 2200, { face: "left", mirror: true, sym: "sweat" });
+            recordInteraction("vial-high", leftPet.id, nowMs());
+            later(2300, () => {
+              if (!disposed && actors[leftPet.id] === leftPet && !leftPet.dragging && !leftPet.stackedOn) {
+                leftPet.x = clampActorX(origX);
+                resetHomePositions(true);
+                renderAllFrames();
+              }
+            });
+          },
           "aura-complete"() {
             const now = nowMs(), mains = activeMainActors();
             if (!mains.length) {
@@ -8510,15 +8591,15 @@ var require_dual_mascot_rig = __commonJS({
               return;
             }
             duetUntil = now + 2200;
-            const whale = mains.find((a) => a.kind === "whale"), clawd = mains.find((a) => a.kind === "clawd");
+            const cat = mains.find((a) => a.kind === "cat"), clawd = mains.find((a) => a.kind === "clawd");
             for (const a of mains) {
               if (a.kind === "dragon") startClip(a, "dragonFlame", 2e3, { sym: "spark" });
-              else if (a.kind === "whale") startClip(a, "whaleSpout", 2e3, { face: clawd ? faceToward(a, clawd) : "left", sym: "spark" });
-              else if (a.kind === "cat") startClip(a, "happy", 2e3, { face: whale ? faceToward(a, whale) : "right", sym: "spark" });
-              else startClip(a, "happy", 2e3, { face: whale ? faceToward(a, whale) : "right", sym: "heart" });
+              else if (a.kind === "whale") startClip(a, "whaleSpout", 2e3, { sym: "heart" });
+              else if (a.kind === "cat") startClip(a, "happy", 2e3, { face: clawd ? faceToward(a, clawd) : "left", sym: "spark" });
+              else startClip(a, "happy", 2e3, { face: cat ? faceToward(a, cat) : "right", sym: "heart" });
             }
             if (!reducedMotion) mains.forEach((a) => hop(a, "happy"));
-            recordInteraction("aura-complete", mains.length > 2 ? "multi" : "whale-clawd", now);
+            recordInteraction("aura-complete", mains.length > 2 ? "multi" : "clawd-cat", now);
           },
           campSwitch() {
             campHandoff();
@@ -8526,6 +8607,11 @@ var require_dual_mascot_rig = __commonJS({
           "model-shift"() {
             chromaGates.tuned = true;
             for (const w of workingActors()) gaze(w, "left", 800, true, "spark");
+            rb("camp_handoff", 1);
+          },
+          "vial-opened"() {
+            chromaGates.tuned = true;
+            activeMainActors().forEach((a) => gaze(a, "left", 820, false, "spark"));
           },
           "code-copied"() {
             chromaGates.forged = true;
@@ -8536,18 +8622,24 @@ var require_dual_mascot_rig = __commonJS({
               w.sym = "note";
               w.symUntil = now + 850;
             }
+            rb("code_copied", 1, now);
           },
           "files-changed"() {
             chromaGates.forged = true;
             for (const w of workingActors()) startClip(w, "salute", 780, { sym: "spark" });
+            rb("files_changed", 1);
           },
           complete() {
             chromaGates.forged = true;
             celebrateDone();
+            rb("task_complete");
           },
           orchestrator(p) {
             orchestrator = !!p.on;
-            if (orchestrator) activeMainActors().forEach((a) => gaze(a, "left", 900, true, "spark"));
+            if (orchestrator) {
+              activeMainActors().forEach((a) => gaze(a, "left", 900, true, "spark"));
+              rb("camp_handoff", 1);
+            }
           },
           streamDone(p) {
             if (p.error) {
@@ -8556,6 +8648,7 @@ var require_dual_mascot_rig = __commonJS({
             }
             chromaGates.forged = true;
             celebrateDone();
+            rb("task_complete");
           },
           ripple(p) {
             const x = Number(p.x);
@@ -8563,20 +8656,23 @@ var require_dual_mascot_rig = __commonJS({
             for (const a of activeMainActors()) {
               const dir = x < a.x + 48 ? "left" : "right";
               gaze(a, dir, 700);
-              if (a.kind === "whale" || a.kind === "cat" || a.kind === "dragon") {
+              if (a.kind === "cat" || a.kind === "dragon") {
                 a.forceTwitchStart = tickIdx;
                 a.forceTwitchSide = dir === "left" ? "L" : "R";
               }
             }
+            rb("ripple_gaze");
           },
           send() {
             const workers = workingActors(), leader = workers[0] || null;
             if (!leader) {
               crabsWave();
+              rb("send_salute", []);
               return;
             }
             for (const w of workers) startClip(w, "salute", 900, { sym: "spark" });
             for (const p of activeMainActors()) if (!workers.includes(p)) startClip(p, "lookNod", 1200, { face: faceToward(p, leader), param: 2 });
+            rb("send_salute", 1);
           },
           "host-sleep"(p) {
             hostSleep = !!p?.sleep;
@@ -8589,8 +8685,7 @@ var require_dual_mascot_rig = __commonJS({
         };
         const syncVis = () => {
           syncHeartbeat();
-          if (isVramSleepState()) reclaimStageVram();
-          else if (!isWindowBlurred()) renderAllFrames();
+          if (!isVramSleepState() && !isWindowBlurred()) renderAllFrames();
         };
         const handleNotify = (event, payload) => {
           if (disposed) return;
@@ -8612,25 +8707,27 @@ var require_dual_mascot_rig = __commonJS({
           renderAllFrames();
         };
         const onApproach = () => {
-          if (yieldMode !== "peek" && (dozing || nowMs() - lastActivityAt >= 1e3)) markActivity();
+          if (yieldMode !== "peek" && !sbYield && (dozing || nowMs() - lastActivityAt >= 1e3)) markActivity();
         };
-        if (isFn(hostEl.addEventListener)) {
-          hostEl.addEventListener("pointerenter", onApproach, { passive: true });
-          hostEl.addEventListener("pointermove", onApproach, { passive: true });
-          cleanups.push(() => {
-            hostEl.removeEventListener("pointerenter", onApproach);
-            hostEl.removeEventListener("pointermove", onApproach);
-          });
-        }
+        regEvs(hostEl, [["pointerenter", onApproach, { passive: true }], ["pointermove", onApproach, { passive: true }]]);
+        const onSbPointer = (evt) => {
+          if (!disposed) setSbYield(isPtOverScrollBottom(evt?.clientX, evt?.clientY));
+        };
+        const clearSbYield = () => {
+          if (!disposed) setSbYield(false);
+        };
+        regEvs(doc, [["pointermove", onSbPointer, { passive: true }], ["pointerdown", onSbPointer, { passive: true }], ["pointerleave", clearSbYield, { passive: true }]]);
+        regEvs(win, [["blur", clearSbYield, { passive: true }]]);
         const onVisibilityChange = () => {
-          if (!disposed) syncVis();
+          if (!disposed) {
+            if (isDocHidden()) {
+              setSbYield(false);
+              releaseAllDrags();
+            }
+            syncVis();
+          }
         };
-        if (doc && isFn(doc.addEventListener)) {
-          doc.addEventListener("visibilitychange", onVisibilityChange);
-          cleanups.push(() => {
-            doc.removeEventListener("visibilitychange", onVisibilityChange);
-          });
-        }
+        regEvs(doc, [["visibilitychange", onVisibilityChange]]);
         const mountOntoStack = (riderId, holderId) => {
           const rider = getEnt(riderId), holder = getEnt(holderId);
           if (!rider || !holder || rider.id === holder.id || !miniPileEnabled && (isMiniEnt(rider) || isMiniEnt(holder))) return false;
@@ -8643,19 +8740,15 @@ var require_dual_mascot_rig = __commonJS({
           if (isMiniEnt(rider)) rider.act = null;
           rider.stackedOn = top.id;
           rider.y = rider.vx = rider.vy = rider.rot = rider.perchUntil = 0;
-          if (getTowerMembers(rider.id).length >= 4) {
-            chromaGates.tuned = true;
-            chromaGates.forged = true;
-          }
           if (!isMiniEnt(rider)) {
             rider.seq = null;
             startClip(rider, "happy", 900, { sym: "heart" });
           }
           syncStack();
+          rb("tower_stack", "t:" + top.id);
           renderAllFrames();
           return true;
         };
-        const setOptA = (el, k, on, v) => on ? el?.setAttribute?.(k, v) : el?.removeAttribute?.(k);
         const syncPeekInteractivity = () => {
           const isPeek = yieldMode === "peek";
           if (hostEl) {
@@ -8665,12 +8758,7 @@ var require_dual_mascot_rig = __commonJS({
               hostEl.style.zIndex = isPeek ? "8" : "";
             }
           }
-          if (isPeek) dragReleaseHooks.forEach((fn) => {
-            try {
-              fn();
-            } catch {
-            }
-          });
+          if (isPeek) releaseAllDrags();
           for (const a of activeMainActors()) {
             if (!a?.el) continue;
             if (isPeek && !a.dragging) {
@@ -8696,11 +8784,11 @@ var require_dual_mascot_rig = __commonJS({
         syncPeekInteractivity();
         renderAllFrames();
         syncHeartbeat();
-        const stVec = () => [popoverRightWidth, camp, streaming, streamTier, hasError, yieldMode, leapOffsetY, miniPileEnabled, quadEnabled, orchestrator, reducedMotion, mascotSpec, leftReserveWidth, rightReserveWidth];
+        const stVec = () => [popoverRightWidth, camp, streaming, streamTier, hasError, yieldMode, leapOffsetY, miniPileEnabled, quadEnabled, orchestrator, reducedMotion, mascotSpec, leftReserveWidth, rightReserveWidth, winter];
         return {
           setState(next = {}) {
             const prev = stVec();
-            const { camp: c, streaming: st, streamTier: tr, hasError: er, yieldMode: ym, leapOffsetY: ly, popoverRightWidth: pw, leftReserveWidth: lw, rightReserveWidth: rw, orchestrator: or, reducedMotion: rm, mascot: ms, quadEnabled: qe, miniPileEnabled: mp } = next;
+            const { camp: c, streaming: st, streamTier: tr, hasError: er, yieldMode: ym, leapOffsetY: ly, popoverRightWidth: pw, leftReserveWidth: lw, rightReserveWidth: rw, orchestrator: or, reducedMotion: rm, mascot: ms, quadEnabled: qe, miniPileEnabled: mp, winter: wn } = next;
             if (c !== void 0) camp = normalizeCamp(c);
             if (st !== void 0) streaming = !!st;
             if (tr !== void 0) streamTier = Number(tr || 2);
@@ -8711,6 +8799,7 @@ var require_dual_mascot_rig = __commonJS({
             if (lw !== void 0) leftReserveWidth = nR(lw);
             if (rw !== void 0) rightReserveWidth = nR(rw);
             if (or !== void 0) orchestrator = !!or;
+            if (wn !== void 0) winter = !!wn;
             if (rm !== void 0) {
               reducedMotion = resolveRm(rm);
               if (reducedMotion && !prev[10]) freezeMotion();
@@ -8727,19 +8816,18 @@ var require_dual_mascot_rig = __commonJS({
             if (!rosterFromSpec) {
               if (qe !== void 0) {
                 if (qe) {
-                  if (!nextRoster.c && !nextRoster.k && !nextRoster.d && !nextRoster.w) nextRoster.w = nextRoster.c = 1;
-                  nextRoster.d = nextRoster.k = 1;
+                  if (!nextRoster.c && !nextRoster.k && !nextRoster.d && !nextRoster.w) nextRoster.c = nextRoster.k = 1;
+                  nextRoster.d = nextRoster.w = 1;
                 } else {
-                  nextRoster.d = nextRoster.k = 0;
-                  if (!nextRoster.w && !nextRoster.c) nextRoster.w = nextRoster.c = 1;
+                  nextRoster.d = nextRoster.w = 0;
+                  if (!nextRoster.c && !nextRoster.k) nextRoster.c = nextRoster.k = 1;
                 }
               }
               if (mp !== void 0) nextRoster.minis = !!mp;
             }
-            if (miniPileEnabled && !nextRoster.minis) removeMiniSupports();
             roster = nextRoster;
             mascotSpec = encodeMascotSpec(nextRoster);
-            quadEnabled = nextRoster.d > 0 || nextRoster.k > 0;
+            quadEnabled = nextRoster.d > 0 || nextRoster.w > 0;
             miniPileEnabled = !!nextRoster.minis;
             const cur = stVec();
             if (cur.every((v, i) => v === prev[i])) return;
@@ -8752,26 +8840,17 @@ var require_dual_mascot_rig = __commonJS({
               syncMiniDom(true);
               syncPeekInteractivity();
             }
-            const leftChg = leftReserveWidth !== prev[12], rightChg = rightReserveWidth !== prev[13];
-            const rChg = leftChg || rightChg;
-            if (rightChg) syncHabitatPos();
+            const rChg = leftReserveWidth !== prev[12] || rightReserveWidth !== prev[13];
             if (camp !== prev[1]) {
               markActivity();
               campHandoff(prev[1]);
               if (nowMs() - lastHandoffAt > 50) resetHomePositions(popoverRightWidth !== prev[0] || rChg);
-            } else if (popoverRightWidth !== prev[0] || miniPileEnabled !== prev[7] || rightChg) {
-              resetHomePositions(popoverRightWidth !== prev[0] || rightChg);
-              const { minAx, maxAx } = actorBoundsX();
-              for (const a of activeMainActors()) if (!a.dragging && !a.stackedOn && (a.x < minAx || a.x > maxAx)) {
-                a.x = clampActorX(a.x);
-                a.sideEdgeSnap = false;
-                a.sidePushOriginX = null;
-              }
-              syncStack();
-            } else if (leftChg) {
-              const { minAx, maxAx } = actorBoundsX();
-              for (const a of activeMainActors()) if (!a.dragging && !a.stackedOn && (a.x < minAx || a.x > maxAx)) {
-                a.x = clampActorX(a.x);
+            } else if (popoverRightWidth !== prev[0] || miniPileEnabled !== prev[7]) {
+              resetHomePositions(popoverRightWidth !== prev[0]);
+            } else if (rChg) {
+              const { lo, hi } = entBounds(false);
+              for (const a of activeMainActors()) if (!a.dragging && !a.stackedOn && (a.x < lo || a.x > hi)) {
+                a.x = clamp4(a.x, lo, hi);
                 a.sideEdgeSnap = false;
                 a.sidePushOriginX = null;
               }
@@ -8779,7 +8858,11 @@ var require_dual_mascot_rig = __commonJS({
               enforceGroundSeparation();
             }
             if (yieldMode !== prev[5] || leapOffsetY !== prev[6]) syncPeekInteractivity();
-            if ((streaming || hasError) && dozing && !isHostSleeping() && !isWindowBlurred()) setDozing(false);
+            if ((streaming || hasError) && dozing && !isHostSleeping() && !isWindowBlurred()) {
+              dozing = false;
+              dAt = 0;
+              lastActivityAt = nowMs();
+            }
             if (reducedMotion !== prev[10] || streaming !== prev[2] || hasError !== prev[4] || yieldMode !== prev[5] || orchestrator !== prev[9] || mascotSpec !== prev[11]) syncHeartbeat();
             renderAllFrames();
           },
@@ -8821,8 +8904,8 @@ var require_dual_mascot_rig = __commonJS({
               campSwitch: () => {
                 markActivity();
                 const prevC = camp;
-                const presentCamps = ["deepseek", "claude", "gpt", "gemini"].filter((c) => campActors(c).length > 0);
-                const order = presentCamps.length >= 2 ? presentCamps : quadEnabled ? ["deepseek", "claude", "gpt", "gemini"] : ["deepseek", "claude"];
+                const presentCamps = ["claude", "gemini", "gpt", "deepseek"].filter((c) => campActors(c).length > 0);
+                const order = presentCamps.length >= 2 ? presentCamps : quadEnabled ? ["claude", "gemini", "gpt", "deepseek"] : ["claude", "gemini"];
                 camp = order[(order.indexOf(camp) + 1) % order.length];
                 lastHandoffAt = 0;
                 campHandoff(prevC);
@@ -8843,20 +8926,20 @@ var require_dual_mascot_rig = __commonJS({
               bump: () => {
                 markActivity();
                 const mains = activeMainActors();
-                const w = actors.whale || mains[0];
-                const c = (actors.clawd && actors.clawd !== w ? actors.clawd : mains.find((a) => a !== w)) || null;
-                if (!w || !c) return;
+                const c = actors.clawd || mains[0];
+                const k = (actors.cat && actors.cat !== c ? actors.cat : mains.find((a) => a !== c)) || null;
+                if (!c || !k) return;
                 const mid = round((clampActorX(9999) + 16) * 0.46);
-                w.stackedOn = c.stackedOn = null;
-                w.y = c.y = 0;
+                c.stackedOn = k.stackedOn = null;
+                c.y = k.y = 0;
                 c.x = clampActorX(mid - 20);
-                w.x = clampActorX(mid + 20);
+                k.x = clampActorX(mid + 20);
                 c.sym = "bang";
-                w.sym = "spark";
-                c.symUntil = w.symUntil = now + 900;
+                k.sym = "spark";
+                c.symUntil = k.symUntil = now + 900;
                 playSeq(c, bumpSeq("wow"));
-                playSeq(w, bumpSeq("tilt"));
-                recordInteraction("bump", `${c.id}-${w.id}`, now);
+                playSeq(k, bumpSeq("tilt"));
+                recordInteraction("bump", `${c.id}-${k.id}`, now);
               },
               passBy: () => {
                 markActivity();
@@ -8883,7 +8966,7 @@ var require_dual_mascot_rig = __commonJS({
                 dismountRidersSideHop(leader.id);
                 if (leader.stackedOn) detachWithGravitySettle(leader.id);
                 leader.y = -48;
-                startBallistic(leader, -3.5, -7.8);
+                startEntityBallistic(leader, -3.5, -7.8);
               },
               poke: () => {
                 if (leader) triggerPoke(leader, false);
@@ -8893,6 +8976,10 @@ var require_dual_mascot_rig = __commonJS({
               },
               feedCoffee: () => {
                 if (leader) feedActor(leader, "coffee");
+              },
+              vialHigh: () => {
+                lastVialWarnAt = 0;
+                NOTIFY["vial-high"]({});
               },
               auraComplete: () => NOTIFY["aura-complete"]({}),
               effortHigh: () => NOTIFY["effort-tier"]({ tier: "xhigh" })
@@ -8941,11 +9028,11 @@ var require_dual_mascot_rig = __commonJS({
           listPoses() {
             return ALL_POSE_KEYS.slice();
           },
-          poke(id = "whale") {
+          poke(id = "cat") {
             const target = actors[id] || activeMainActors()[0] || null;
             if (target) triggerPoke(target, false);
           },
-          feed(id = "whale", item = "donut") {
+          feed(id = "cat", item = "donut") {
             const target = actors[id] || activeMainActors()[0] || null;
             return target ? feedActor(target, item) : false;
           },
@@ -8969,8 +9056,11 @@ var require_dual_mascot_rig = __commonJS({
                 startClip(w, isQ ? "tilt" : "wow", isQ ? 750 : 700, isQ ? { rot: -9, sym: "q" } : { sym: "bang" });
                 applyActorTransform(w, now);
               }
+              rb("typing_punct", 1, now);
+              schedTypeRender();
             } else {
               const sc = mains.find((a) => a.kind === "clawd") || workers[0];
+              const wasTyping = !!(sc && !sc.dragging && !sc.stackedOn && !workers.some((w) => w.eyeScan) && (sc.typeWriteUntil > now + 400 || sc.overridePose === "write" && sc.overrideUntil > now + 400));
               if (sc && !sc.dragging && !sc.stackedOn) {
                 if (sc.overridePose === "write" && now < sc.overrideUntil) {
                   sc.overrideUntil = now + 1200;
@@ -8994,8 +9084,8 @@ var require_dual_mascot_rig = __commonJS({
                   for (const w of activeMainActors()) w.eyeScan = 0;
                 });
               }, 450);
+              if (!wasTyping) schedTypeRender();
             }
-            schedTypeRender();
           },
           setRimLight(n = null) {
             if (disposed) return;
@@ -9070,11 +9160,6 @@ var require_dual_mascot_rig = __commonJS({
             const snap = this.getLayoutSnapshot();
             return { ...snap, habitat: { ...snap.habitat, preview: habitatPreview } };
           },
-          refreshTheme() {
-            if (disposed) return;
-            renderHabitatProp(true);
-            if (canDrawNow()) renderAllFrames();
-          },
           park(on = true) {
             if (!disposed) {
               parked = !!on;
@@ -9090,15 +9175,24 @@ var require_dual_mascot_rig = __commonJS({
           },
           syncPowerState: syncPwr,
           getHopBridge: getHopApi,
+          getBondState() {
+            return gB()?.state() || null;
+          },
+          flushBond() {
+            return gB()?.flush() || false;
+          },
           destroy() {
             this.dispose();
           },
           dispose() {
             disposed = true;
+            sbYield = false;
+            setOptA(hostEl, "data-ag-mascot-sb-yield", false, "1");
             rim.on = false;
             rim.s = 0;
             rimSig = "0";
-            hostEl.removeAttribute?.(DOZING_ATTR);
+            bnd?.dispose();
+            bnd = null;
             try {
               getHopApi()?.cancelForStage?.(hostEl);
             } catch {
@@ -9223,7 +9317,7 @@ var require_mascot_bond_core = __commonJS({
         } catch {
         }
       }
-    })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : exports, function(G2) {
+    })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : exports, function(G) {
       "use strict";
       const STORAGE_KEY = "obsidian-prism-dsh:mascot-bond-v1";
       const EVENT_NAME = "obsidian-prism-dsh:mascot-bond-updated";
@@ -9279,7 +9373,7 @@ var require_mascot_bond_core = __commonJS({
         try {
           if (winOrStorage && isFn(winOrStorage.getItem)) return winOrStorage;
           if (winOrStorage && winOrStorage.localStorage) return winOrStorage.localStorage;
-          if (G2 && G2.localStorage) return G2.localStorage;
+          if (G && G.localStorage) return G.localStorage;
           if (typeof localStorage !== "undefined") return localStorage;
         } catch {
         }
@@ -9556,7 +9650,7 @@ var require_mascot_bond_core = __commonJS({
         return { rb, ri, state: store.getSnapshot, flush: store.flush, dispose: store.dispose };
       }
       function openCodex(opts) {
-        const ui = opts && opts.win && opts.win.__agPrismMascotCodexUi || G2 && G2.__agPrismMascotCodexUi || G2 && G2.window && G2.window.__agPrismMascotCodexUi || typeof window !== "undefined" && window && window.__agPrismMascotCodexUi || null;
+        const ui = opts && opts.win && opts.win.__agPrismMascotCodexUi || G && G.__agPrismMascotCodexUi || G && G.window && G.window.__agPrismMascotCodexUi || typeof window !== "undefined" && window && window.__agPrismMascotCodexUi || null;
         if (ui && isFn(ui.openCodex)) return ui.openCodex(opts);
         return { ok: false, status: "codex-ui-not-loaded" };
       }
@@ -10240,11 +10334,11 @@ var SQUIRCLE_CSS = `
 }
 `;
 var AMBIENT_CSS = [
-  'html[data-opd-ambient="0"] :is(.opd-hero-glow,.opd-hero-canvas,.opd-rim-frame,.opd-conv-aura){opacity:0!important;visibility:hidden!important}',
-  'html[data-opd-ambient="35"] :is(.opd-hero-glow,.opd-hero-canvas,.opd-rim-frame,.opd-conv-aura){opacity:.38}',
-  'html[data-opd-ambient="70"] :is(.opd-hero-glow,.opd-hero-canvas,.opd-rim-frame,.opd-conv-aura){opacity:.72}',
-  'html[data-opd-ambient="100"] :is(.opd-hero-glow,.opd-hero-canvas,.opd-rim-frame,.opd-conv-aura){opacity:1}',
-  "@media (prefers-reduced-transparency:reduce){html[data-opd-ambient] :is(.opd-hero-glow,.opd-hero-canvas,.opd-rim-frame,.opd-conv-aura){opacity:.72}}"
+  'html[data-opd-ambient="0"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:0!important;visibility:hidden!important}',
+  'html[data-opd-ambient="35"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:.38}',
+  'html[data-opd-ambient="70"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:.72}',
+  'html[data-opd-ambient="100"] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:1}',
+  "@media (prefers-reduced-transparency:reduce){html[data-opd-ambient] :is(.opd-hero-glow,.opd-rim-frame,.opd-conv-aura){opacity:.72}}"
 ].join("");
 
 // src/optical/visual-accents.js
@@ -10254,7 +10348,9 @@ function buildVisualAccentsCss(prefs, scheme) {
   const bubble = prefs?.userBubbleStyle || "classic";
   const faceted = Boolean(prefs?.facetedCards);
   const duotone = Boolean(prefs?.duotoneIcons);
-  if (bubble === "classic" && !faceted && !duotone) return "";
+  const sidebarCompact = Boolean(prefs?.sidebarCompact);
+  const composerCompact = Boolean(prefs?.composerCompact);
+  if (bubble === "classic" && !faceted && !duotone && !sidebarCompact && !composerCompact) return "";
   const isLight = scheme === "light";
   const rules = [];
   if (bubble === "prism") {
@@ -10276,6 +10372,17 @@ function buildVisualAccentsCss(prefs, scheme) {
     rules.push(
       '[data-conversation-region="chat"] [data-status="success"], [data-conversation-region="chat"] [data-state="done"] {color: var(--dsw-alias-state-success-primary);filter: drop-shadow(0 0 4px color-mix(in srgb, var(--dsw-alias-state-success-primary) 26%, transparent));}',
       '[data-conversation-region="chat"] [data-status="error"], [data-conversation-region="chat"] [data-state="error"] {color: var(--dsw-alias-state-error-primary);filter: drop-shadow(0 0 4px color-mix(in srgb, var(--dsw-alias-state-error-primary) 28%, transparent));}'
+    );
+  }
+  if (sidebarCompact) {
+    rules.push(
+      ':is([data-sidebar-list-area],[data-sidebar-scrollport]) [role="treeitem"] {min-height: 28px; padding-top: 3px; padding-bottom: 3px; font-size: 12.5px;}'
+    );
+  }
+  if (composerCompact) {
+    rules.push(
+      '[data-conversation-region="chat"] [data-composer-card] {padding-top: 8px; padding-bottom: 7px; gap: 6px;}',
+      '[data-conversation-region="chat"] [data-composer-card] textarea {min-height: 32px;}'
     );
   }
   return rules.join("\n");
@@ -12099,9 +12206,617 @@ function createCrystalModelLabel(React3) {
   };
 }
 
+// src/model/periodic-picker.js
+var OFF_HIDDEN_PROVIDERS = /* @__PURE__ */ new Set(["deepseek-account", "deepseek-official"]);
+var EFFORT_MEM_KEY = "obsidian-prism-dsh:effort-memory";
+var latestKnownSessionId = void 0;
+function setPeriodicSessionId(sessionId) {
+  if (sessionId !== void 0) latestKnownSessionId = sessionId;
+}
+function resolveDshDirectory(ctx, explicitSessionId) {
+  const service = ctx?.get?.("modelDirectories");
+  if (!service || typeof service.directoryFor !== "function") return { directory: null, sessionId: null };
+  const domChat = typeof document !== "undefined" ? document.querySelector('[data-conversation-region="chat"]:not([data-conversation-variant="embedded"])') || document.querySelector('[data-conversation-region="chat"]') : null;
+  const domSession = domChat?.getAttribute?.("data-conversation-session");
+  const candidates = [];
+  const push = (v) => {
+    if (v !== void 0 && !candidates.includes(v)) candidates.push(v);
+  };
+  push(explicitSessionId);
+  if (domSession) push(domSession);
+  push(latestKnownSessionId);
+  push(null);
+  push("");
+  let fallback = null;
+  for (const sid of candidates) {
+    try {
+      const dir = service.directoryFor(sid);
+      if (!dir?.store) continue;
+      const snap = dir.store.getSnapshot?.();
+      if (snap?.groups?.length > 0 || snap?.current) {
+        return { directory: dir, sessionId: sid };
+      }
+      if (!fallback) fallback = { directory: dir, sessionId: sid };
+    } catch {
+    }
+  }
+  return fallback || { directory: null, sessionId: null };
+}
+function readEffortMemory(provider, modelId) {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(EFFORT_MEM_KEY) : null;
+    const mem = raw ? JSON.parse(raw) : null;
+    return mem && typeof mem === "object" ? mem[`${provider}/${modelId}`] : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function writeEffortMemory(provider, modelId, effortId) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const raw = localStorage.getItem(EFFORT_MEM_KEY);
+    const mem = raw ? JSON.parse(raw) : {};
+    if (effortId !== void 0 && effortId !== null && effortId !== "") {
+      mem[`${provider}/${modelId}`] = effortId;
+    } else {
+      delete mem[`${provider}/${modelId}`];
+    }
+    localStorage.setItem(EFFORT_MEM_KEY, JSON.stringify(mem));
+  } catch {
+  }
+}
+var MODEL_FAMILIES = [
+  { key: "deepseek", symbol: "Ds", color: "#3186FF", group: 1, match: /deepseek|ds[-_]?v/i },
+  { key: "claude", symbol: "Cl", color: "#D97757", group: 2, match: /claude|anthropic|sonnet|opus|haiku/i },
+  { key: "openai", symbol: "Gp", color: "#10A37F", group: 3, match: /gpt|openai|codex|\bo[134](?:[-_]|$)/i },
+  { key: "gemini", symbol: "Ge", color: "#8B5CF6", group: 4, match: /gemini|google|bard|gemma/i },
+  { key: "glm", symbol: "Gl", color: "#06B6D4", group: 5, match: /\bglm|chatglm|zhipu/i },
+  { key: "kimi", symbol: "Km", color: "#EC4899", group: 6, match: /kimi|moonshot/i },
+  { key: "hunyuan", symbol: "Hy", color: "#3B82F6", group: 7, match: /hunyuan|\bhy\d/i },
+  { key: "minimax", symbol: "Mm", color: "#F59E0B", group: 8, match: /minimax|abab/i },
+  { key: "step", symbol: "St", color: "#6366F1", group: 9, match: /\bstep[-_\d]|stepfun/i },
+  { key: "qwen", symbol: "Qw", color: "#7C3AED", group: 10, match: /qwen|qwq|tongyi/i },
+  { key: "doubao", symbol: "Db", color: "#0EA5E9", group: 11, match: /doubao|seed|volc|ark/i },
+  { key: "grok", symbol: "Gk", color: "#E2E8F0", group: 12, match: /grok|xai/i },
+  { key: "mimo", symbol: "Mi", color: "#FB7185", group: 13, match: /mimo|xiaomi/i },
+  { key: "other", symbol: "Mx", color: "#94A3B8", group: 14, match: /.*/ }
+];
+function classifyModelFamily(model, providerId) {
+  const id = typeof model === "string" ? model : model?.id || "";
+  const name = typeof model === "object" ? model?.name || "" : "";
+  const haystack = `${id} ${name} ${providerId || ""}`;
+  for (const fam of MODEL_FAMILIES) {
+    if (fam.match.test(haystack)) return fam;
+  }
+  return MODEL_FAMILIES[MODEL_FAMILIES.length - 1];
+}
+function formatContextWindow(tokens) {
+  const n = Number(tokens);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  if (n >= 1e6) return `${(n / 1e6).toFixed(n % 1e6 === 0 ? 0 : 1)}M`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)}K`;
+  return String(n);
+}
+function shortModelName(model) {
+  const raw = String(model?.name || model?.id || "").split("·")[0].trim();
+  return raw.length > 18 ? `${raw.slice(0, 17)}…` : raw;
+}
+var PERIODIC_CSS = `
+.opd-periodic-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(5 7 12 / 0.56);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.opd-periodic-panel {
+  width: min(1040px, 94vw);
+  max-height: min(760px, 88vh);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--dsw-radius-panel, 20px);
+  corner-shape: var(--dsw-corner-shape, squircle);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-specific-menu, var(--dsw-alias-bg-overlay));
+  color: var(--dsw-alias-label-primary);
+  box-shadow: 0 28px 80px -16px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+.opd-periodic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.opd-periodic-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.opd-periodic-close {
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  border-radius: var(--dsw-radius-sm, 8px);
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.opd-periodic-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.opd-periodic-search {
+  flex: 1 1 220px;
+  padding: 7px 12px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  outline: none;
+}
+.opd-periodic-search:focus {
+  border-color: var(--dsw-alias-brand-primary);
+}
+.opd-periodic-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.opd-periodic-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  corner-shape: round;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.opd-periodic-chip[aria-pressed="true"] {
+  border-color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+.opd-periodic-grid {
+  flex: 1 1 auto;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 8px;
+  padding: 2px;
+}
+.opd-element-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 98px;
+  padding: 8px 9px;
+  border-radius: var(--dsw-radius-md, 12px);
+  corner-shape: var(--dsw-corner-shape, squircle);
+  border: 1px solid color-mix(in srgb, var(--opd-el-color) 32%, var(--dsw-alias-border-l2));
+  background: linear-gradient(145deg, color-mix(in srgb, var(--opd-el-color) 11%, var(--dsw-alias-bg-layer-1)), var(--dsw-alias-bg-layer-1) 75%);
+  color: var(--dsw-alias-label-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.opd-element-tile:hover, .opd-element-tile[data-focused="1"] {
+  transform: translateY(-2px);
+  border-color: var(--opd-el-color);
+  box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--opd-el-color) 65%, transparent);
+}
+.opd-element-tile[data-active="1"] {
+  border-color: var(--opd-el-color);
+  box-shadow: 0 0 0 1px var(--opd-el-color), 0 0 18px -6px color-mix(in srgb, var(--opd-el-color) 70%, transparent);
+}
+.opd-el-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  color: var(--dsw-alias-label-tertiary);
+}
+.opd-el-symbol {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--opd-el-color);
+  letter-spacing: -0.02em;
+}
+.opd-el-name {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.opd-el-dots {
+  display: flex;
+  gap: 3px;
+  margin-top: 2px;
+}
+.opd-el-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--opd-el-color);
+  opacity: 0.72;
+}
+.opd-periodic-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  font-size: 12px;
+}
+.opd-periodic-efforts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.opd-periodic-effort-btn {
+  padding: 3px 9px;
+  border-radius: var(--dsw-radius-xs, 6px);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+.opd-periodic-effort-btn[aria-pressed="true"] {
+  border-color: var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-label-primary-foreground, #fff);
+}
+.opd-periodic-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-xs, 6px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+.opd-periodic-trigger:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+`;
+function createPeriodicTrigger(React3) {
+  const h2 = React3.createElement;
+  return function PeriodicTrigger2({ controller, sessionId, t }) {
+    const enabled = React3.useSyncExternalStore(controller.subscribe, () => controller.get().periodicPickerEnabled);
+    React3.useEffect(() => {
+      if (sessionId !== void 0) setPeriodicSessionId(sessionId);
+    }, [sessionId]);
+    if (!enabled) return null;
+    return h2(
+      "button",
+      {
+        type: "button",
+        className: "opd-periodic-trigger",
+        title: `${t("periodic.title")} (Alt+M)`,
+        "aria-label": t("periodic.open"),
+        onClick: () => {
+          if (sessionId !== void 0) setPeriodicSessionId(sessionId);
+          controller.setPeriodicOpen(true);
+        }
+      },
+      h2(
+        "svg",
+        { width: 15, height: 15, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.35, "aria-hidden": true },
+        h2("rect", { x: 1.5, y: 2, width: 3.5, height: 3.5, rx: 0.7 }),
+        h2("rect", { x: 6.25, y: 2, width: 3.5, height: 3.5, rx: 0.7 }),
+        h2("rect", { x: 11, y: 2, width: 3.5, height: 3.5, rx: 0.7 }),
+        h2("rect", { x: 1.5, y: 6.5, width: 3.5, height: 3.5, rx: 0.7 }),
+        h2("rect", { x: 6.25, y: 6.5, width: 3.5, height: 3.5, rx: 0.7 }),
+        h2("rect", { x: 11, y: 6.5, width: 3.5, height: 3.5, rx: 0.7 }),
+        h2("rect", { x: 1.5, y: 11, width: 3.5, height: 3.5, rx: 0.7 }),
+        h2("rect", { x: 6.25, y: 11, width: 3.5, height: 3.5, rx: 0.7 }),
+        h2("rect", { x: 11, y: 11, width: 3.5, height: 3.5, rx: 0.7 })
+      )
+    );
+  };
+}
+function createPeriodicPickerModal(React3) {
+  const h2 = React3.createElement;
+  return function PeriodicPickerModal2({ ctx, controller, t }) {
+    const open = React3.useSyncExternalStore(controller.subscribe, () => controller.isPeriodicOpen());
+    const [query, setQuery] = React3.useState("");
+    const [providerFilter, setProviderFilter] = React3.useState("all");
+    const [selectedIdx, setSelectedIdx] = React3.useState(0);
+    const [chosenEffort, setChosenEffort] = React3.useState(null);
+    const [snap, setSnap] = React3.useState({ current: null, groups: [], loading: false, pending: null });
+    const [selectError, setSelectError] = React3.useState("");
+    const dirRef = React3.useRef(null);
+    const sessionRef = React3.useRef(null);
+    const searchRef = React3.useRef(null);
+    React3.useEffect(() => {
+      return onOpdEvent("pet-session", (payload) => {
+        if (payload?.sessionId !== void 0) setPeriodicSessionId(payload.sessionId);
+      });
+    }, []);
+    React3.useEffect(() => {
+      const onKey = (event) => {
+        if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "m") {
+          event.preventDefault();
+          controller.setPeriodicOpen(!controller.isPeriodicOpen());
+        }
+      };
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    }, [controller]);
+    React3.useEffect(() => {
+      if (!open) return void 0;
+      setSelectError("");
+      setChosenEffort(null);
+      const { directory, sessionId } = resolveDshDirectory(ctx, void 0);
+      dirRef.current = directory;
+      sessionRef.current = sessionId;
+      if (!directory?.store) {
+        setSnap({ current: null, groups: [], loading: false, pending: null });
+        return void 0;
+      }
+      const update = () => {
+        try {
+          const s = directory.store.getSnapshot();
+          setSnap({
+            current: s?.current || null,
+            groups: Array.isArray(s?.groups) ? s.groups : [],
+            loading: Boolean(s?.loading),
+            pending: s?.pending ?? null
+          });
+        } catch {
+          setSnap({ current: null, groups: [], loading: false, pending: null });
+        }
+      };
+      update();
+      const unsub = directory.store.subscribe?.(update);
+      void directory.load?.().catch?.(() => {
+      });
+      window.requestAnimationFrame(() => searchRef.current?.focus?.());
+      return () => {
+        if (typeof unsub === "function") unsub();
+      };
+    }, [open, ctx]);
+    const allElements = React3.useMemo(() => {
+      const out = [];
+      let num = 1;
+      for (const group of snap.groups) {
+        for (const model of group.models || []) {
+          const family = classifyModelFamily(model, group.id);
+          out.push({
+            atomicNumber: num++,
+            provider: group.id,
+            providerName: group.name || group.id,
+            model,
+            family
+          });
+        }
+      }
+      return out;
+    }, [snap.groups]);
+    const filtered = React3.useMemo(() => {
+      const q = query.trim().toLowerCase();
+      return allElements.filter((el) => {
+        if (providerFilter !== "all" && el.provider !== providerFilter) return false;
+        if (!q) return true;
+        return el.model.id?.toLowerCase().includes(q) || el.model.name?.toLowerCase().includes(q) || el.provider?.toLowerCase().includes(q) || el.family.symbol.toLowerCase().includes(q);
+      });
+    }, [allElements, providerFilter, query]);
+    if (!open) return null;
+    const safeIdx = Math.max(0, Math.min(filtered.length - 1, selectedIdx));
+    const focused = filtered[safeIdx] || null;
+    const rawEfforts = focused?.model?.reasoning?.efforts || [];
+    const hidesOff = focused?.provider !== void 0 && OFF_HIDDEN_PROVIDERS.has(focused.provider);
+    const filteredEfforts = hidesOff ? rawEfforts.filter((e) => e.id !== "off" || e.id === focused?.model?.reasoning?.defaultEffort) : rawEfforts;
+    const efforts = filteredEfforts.length > 0 && focused?.model?.reasoning?.defaultEffort === void 0 ? [{ id: void 0, name: t("effort.default") }, ...filteredEfforts] : filteredEfforts;
+    const selectElement = async (el, effortOverride) => {
+      if (!el || !dirRef.current?.select || snap.pending !== null) return;
+      setSelectError("");
+      const payload = { provider: el.provider, model: el.model.id };
+      const rawModelEfforts = el.model.reasoning?.efforts || [];
+      const remembered = readEffortMemory(el.provider, el.model.id);
+      const validRemembered = remembered && rawModelEfforts.some((e) => e.id === remembered) ? remembered : void 0;
+      const effort = effortOverride !== void 0 ? effortOverride : chosenEffort !== null ? chosenEffort : validRemembered ?? el.model.reasoning?.defaultEffort;
+      if (effort !== void 0 && effort !== null && effort !== "") payload.reasoningEffort = effort;
+      try {
+        const result = await dirRef.current.select(payload);
+        if (result && result.ok === false) {
+          setSelectError(result.error?.message || t("effort.error"));
+          return;
+        }
+        writeEffortMemory(el.provider, el.model.id, payload.reasoningEffort);
+        emitOpdEvent("model-shift", { provider: el.provider, model: el.model.id, sessionId: sessionRef.current });
+        controller.setPeriodicOpen(false);
+      } catch (err) {
+        setSelectError(err?.message || t("effort.error"));
+      }
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        controller.setPeriodicOpen(false);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        setSelectedIdx((i) => Math.min(filtered.length - 1, i + 1));
+        setChosenEffort(null);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        setSelectedIdx((i) => Math.max(0, i - 1));
+        setChosenEffort(null);
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setSelectedIdx((i) => Math.min(filtered.length - 1, i + 6));
+        setChosenEffort(null);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setSelectedIdx((i) => Math.max(0, i - 6));
+        setChosenEffort(null);
+      } else if (event.key === "Enter" && focused) {
+        event.preventDefault();
+        void selectElement(focused);
+      }
+    };
+    return h2(
+      "div",
+      {
+        className: "opd-periodic-backdrop",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": t("periodic.title"),
+        onClick: (event) => {
+          if (event.target === event.currentTarget) controller.setPeriodicOpen(false);
+        },
+        onKeyDown
+      },
+      h2("style", { "data-opd-periodic": "1" }, PERIODIC_CSS),
+      h2(
+        "div",
+        { className: "opd-periodic-panel" },
+        h2(
+          "div",
+          { className: "opd-periodic-head" },
+          h2("h2", { className: "opd-periodic-title" }, t("periodic.title")),
+          h2("button", { type: "button", className: "opd-periodic-close", onClick: () => controller.setPeriodicOpen(false) }, "Esc")
+        ),
+        h2(
+          "div",
+          { className: "opd-periodic-controls" },
+          h2("input", {
+            ref: searchRef,
+            type: "search",
+            className: "opd-periodic-search",
+            placeholder: t("periodic.search"),
+            value: query,
+            onChange: (event) => {
+              setQuery(event.target.value);
+              setSelectedIdx(0);
+            }
+          }),
+          h2(
+            "div",
+            { className: "opd-periodic-chips" },
+            h2("button", {
+              type: "button",
+              className: "opd-periodic-chip",
+              "aria-pressed": providerFilter === "all",
+              onClick: () => {
+                setProviderFilter("all");
+                setSelectedIdx(0);
+              }
+            }, t("periodic.all")),
+            snap.groups.map((group) => h2("button", {
+              key: group.id,
+              type: "button",
+              className: "opd-periodic-chip",
+              "aria-pressed": providerFilter === group.id,
+              onClick: () => {
+                setProviderFilter(group.id);
+                setSelectedIdx(0);
+              }
+            }, group.name || group.id))
+          )
+        ),
+        h2(
+          "div",
+          { className: "opd-periodic-grid" },
+          filtered.length === 0 ? h2("div", { style: { gridColumn: "1 / -1", textAlign: "center", padding: "32px", color: "var(--dsw-alias-label-tertiary)" } }, snap.loading ? "Loading…" : t("dock.noMatch")) : filtered.map((el, idx) => {
+            const isActive = snap.current?.provider === el.provider && snap.current?.model === el.model.id;
+            const ctxText = formatContextWindow(el.model.contextWindow);
+            const effortCount = el.model.reasoning?.efforts?.length || 0;
+            return h2(
+              "button",
+              {
+                key: `${el.provider}:${el.model.id}`,
+                type: "button",
+                className: "opd-element-tile",
+                "data-active": isActive ? "1" : "0",
+                "data-focused": idx === safeIdx ? "1" : "0",
+                style: { "--opd-el-color": el.family.color },
+                onMouseEnter: () => {
+                  setSelectedIdx(idx);
+                  setChosenEffort(null);
+                },
+                onClick: () => {
+                  void selectElement(el);
+                }
+              },
+              h2(
+                "div",
+                { className: "opd-el-top" },
+                h2("span", null, el.atomicNumber),
+                h2("span", null, ctxText)
+              ),
+              h2("div", { className: "opd-el-symbol" }, el.family.symbol),
+              h2(
+                "div",
+                null,
+                h2("div", { className: "opd-el-name", title: el.model.name || el.model.id }, shortModelName(el.model)),
+                effortCount > 0 && h2(
+                  "div",
+                  { className: "opd-el-dots", "aria-hidden": true },
+                  Array.from({ length: Math.min(5, effortCount) }).map((_, i) => h2("span", { key: i, className: "opd-el-dot" }))
+                )
+              )
+            );
+          })
+        ),
+        selectError && h2("div", { style: { fontSize: "11.5px", color: "var(--dsw-alias-state-error-primary, #f0616a)", padding: "2px 2px 0" } }, selectError),
+        focused && h2(
+          "div",
+          { className: "opd-periodic-footer" },
+          h2(
+            "div",
+            null,
+            h2("strong", { style: { color: focused.family.color, marginRight: "8px" } }, `${focused.family.symbol} · ${focused.model.name || focused.model.id}`),
+            h2("span", { style: { color: "var(--dsw-alias-label-tertiary)" } }, `${focused.providerName} ${formatContextWindow(focused.model.contextWindow) ? `· ${formatContextWindow(focused.model.contextWindow)}` : ""}`)
+          ),
+          efforts.length > 0 && h2(
+            "div",
+            { className: "opd-periodic-efforts" },
+            efforts.map((eff) => h2("button", {
+              key: eff.id === void 0 ? "default" : eff.id,
+              type: "button",
+              className: "opd-periodic-effort-btn",
+              disabled: snap.pending !== null,
+              "aria-pressed": (chosenEffort !== null ? chosenEffort : snap.current?.provider === focused.provider && snap.current?.model === focused.model.id ? snap.current?.reasoningEffort : focused.model.reasoning?.defaultEffort) === eff.id,
+              onClick: () => {
+                setChosenEffort(eff.id);
+                void selectElement(focused, eff.id);
+              }
+            }, eff.name || eff.id))
+          )
+        )
+      )
+    );
+  };
+}
+
 // src/model/reasoning.js
 var THUMB_INSET = 15;
-var OFF_HIDDEN_PROVIDERS = /* @__PURE__ */ new Set(["deepseek-account", "deepseek-official"]);
+var OFF_HIDDEN_PROVIDERS2 = /* @__PURE__ */ new Set(["deepseek-account", "deepseek-official"]);
 var PALETTE = [
   ["#3bcce8", "#075776", "#88dafa"],
   ["#5199fa", "#214ca4", "#a0c8ff"],
@@ -12329,7 +13044,7 @@ function createEffortSlider(React3) {
     const group = groups.find((item) => item.id === current?.provider);
     const reasoning = group?.models.find((model) => model.id === current?.model)?.reasoning;
     const rawEfforts = reasoning?.efforts ?? [];
-    const hidesOff = current?.provider !== void 0 && OFF_HIDDEN_PROVIDERS.has(current.provider);
+    const hidesOff = current?.provider !== void 0 && OFF_HIDDEN_PROVIDERS2.has(current.provider);
     const efforts = hidesOff ? rawEfforts.filter((effort) => effort.id !== "off" || effort.id === reasoning?.defaultEffort) : rawEfforts;
     const saved = current?.reasoningEffort ?? reasoning?.defaultEffort;
     const selectionKey = JSON.stringify([
@@ -12543,6 +13258,7 @@ function createEffortSlider(React3) {
             onClick: (event) => {
               event.preventDefault();
               event.stopPropagation();
+              if (sessionId !== void 0) setPeriodicSessionId(sessionId);
               emitOpdEvent("periodic-open", true);
             }
           },
@@ -12572,551 +13288,87 @@ function createEffortSlider(React3) {
   };
 }
 
-// src/model/periodic-picker.js
-var MODEL_FAMILIES = [
-  { key: "deepseek", symbol: "Ds", color: "#3186FF", group: 1, match: /deepseek|ds[-_]?v/i },
-  { key: "claude", symbol: "Cl", color: "#D97757", group: 2, match: /claude|anthropic|sonnet|opus|haiku/i },
-  { key: "openai", symbol: "Gp", color: "#10A37F", group: 3, match: /gpt|openai|codex|\bo[134](?:[-_]|$)/i },
-  { key: "gemini", symbol: "Ge", color: "#8B5CF6", group: 4, match: /gemini|google|bard/i },
-  { key: "glm", symbol: "Gl", color: "#06B6D4", group: 5, match: /\bglm|chatglm|zhipu/i },
-  { key: "kimi", symbol: "Km", color: "#EC4899", group: 6, match: /kimi|moonshot/i },
-  { key: "hunyuan", symbol: "Hy", color: "#3B82F6", group: 7, match: /hunyuan|\bhy\d/i },
-  { key: "minimax", symbol: "Mm", color: "#F59E0B", group: 8, match: /minimax/i },
-  { key: "step", symbol: "St", color: "#6366F1", group: 9, match: /\bstep[-_\d]|stepfun/i },
-  { key: "qwen", symbol: "Qw", color: "#7C3AED", group: 10, match: /qwen|qwq|tongyi/i },
-  { key: "other", symbol: "Mx", color: "#94A3B8", group: 11, match: /.*/ }
-];
-function classifyModelFamily(model, providerId) {
-  const id = typeof model === "string" ? model : model?.id || "";
-  const name = typeof model === "object" ? model?.name || "" : "";
-  const haystack = `${id} ${name} ${providerId || ""}`;
-  for (const fam of MODEL_FAMILIES) {
-    if (fam.match.test(haystack)) return fam;
-  }
-  return MODEL_FAMILIES[MODEL_FAMILIES.length - 1];
-}
-function formatContextWindow(tokens) {
-  const n = Number(tokens);
-  if (!Number.isFinite(n) || n <= 0) return "";
-  if (n >= 1e6) return `${(n / 1e6).toFixed(n % 1e6 === 0 ? 0 : 1)}M`;
-  if (n >= 1e3) return `${Math.round(n / 1e3)}K`;
-  return String(n);
-}
-function shortModelName(model) {
-  const raw = String(model?.name || model?.id || "").split("·")[0].trim();
-  return raw.length > 18 ? `${raw.slice(0, 17)}…` : raw;
-}
-var PERIODIC_CSS = `
-.opd-periodic-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 2147482000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgb(5 7 12 / 0.56);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-.opd-periodic-panel {
-  width: min(1040px, 94vw);
-  max-height: min(760px, 88vh);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px;
-  border-radius: var(--dsw-radius-panel, 20px);
-  corner-shape: var(--dsw-corner-shape, squircle);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-specific-menu, var(--dsw-alias-bg-overlay));
-  color: var(--dsw-alias-label-primary);
-  box-shadow: 0 28px 80px -16px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.14);
-}
-.opd-periodic-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.opd-periodic-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-.opd-periodic-close {
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-secondary);
-  border-radius: var(--dsw-radius-sm, 8px);
-  padding: 4px 10px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.opd-periodic-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.opd-periodic-search {
-  flex: 1 1 220px;
-  padding: 7px 12px;
-  border-radius: var(--dsw-radius-sm, 8px);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  outline: none;
-}
-.opd-periodic-search:focus {
-  border-color: var(--dsw-alias-brand-primary);
-}
-.opd-periodic-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.opd-periodic-chip {
-  padding: 4px 10px;
-  border-radius: 999px;
-  corner-shape: round;
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  cursor: pointer;
-}
-.opd-periodic-chip[aria-pressed="true"] {
-  border-color: var(--dsw-alias-brand-primary);
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent);
-  color: var(--dsw-alias-label-primary);
-}
-.opd-periodic-grid {
-  flex: 1 1 auto;
-  overflow: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
-  gap: 8px;
-  padding: 2px;
-}
-.opd-element-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 98px;
-  padding: 8px 9px;
-  border-radius: var(--dsw-radius-md, 12px);
-  corner-shape: var(--dsw-corner-shape, squircle);
-  border: 1px solid color-mix(in srgb, var(--opd-el-color) 32%, var(--dsw-alias-border-l2));
-  background: linear-gradient(145deg, color-mix(in srgb, var(--opd-el-color) 11%, var(--dsw-alias-bg-layer-1)), var(--dsw-alias-bg-layer-1) 75%);
-  color: var(--dsw-alias-label-primary);
-  text-align: left;
-  cursor: pointer;
-  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
-}
-.opd-element-tile:hover, .opd-element-tile[data-focused="1"] {
-  transform: translateY(-2px);
-  border-color: var(--opd-el-color);
-  box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--opd-el-color) 65%, transparent);
-}
-.opd-element-tile[data-active="1"] {
-  border-color: var(--opd-el-color);
-  box-shadow: 0 0 0 1px var(--opd-el-color), 0 0 18px -6px color-mix(in srgb, var(--opd-el-color) 70%, transparent);
-}
-.opd-el-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 10px;
-  font-family: ui-monospace, monospace;
-  color: var(--dsw-alias-label-tertiary);
-}
-.opd-el-symbol {
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.05;
-  color: var(--opd-el-color);
-  letter-spacing: -0.02em;
-}
-.opd-el-name {
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.25;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.opd-el-dots {
-  display: flex;
-  gap: 3px;
-  margin-top: 2px;
-}
-.opd-el-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--opd-el-color);
-  opacity: 0.72;
-}
-.opd-periodic-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--dsw-alias-border-l1);
-  font-size: 12px;
-}
-.opd-periodic-efforts {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.opd-periodic-effort-btn {
-  padding: 3px 9px;
-  border-radius: var(--dsw-radius-xs, 6px);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-  cursor: pointer;
-}
-.opd-periodic-effort-btn[aria-pressed="true"] {
-  border-color: var(--dsw-alias-brand-primary);
-  background: var(--dsw-alias-brand-primary);
-  color: var(--dsw-alias-label-primary-foreground, #fff);
-}
-.opd-periodic-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid transparent;
-  border-radius: var(--dsw-radius-xs, 6px);
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-}
-.opd-periodic-trigger:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-`;
-function createPeriodicTrigger(React3) {
-  const h2 = React3.createElement;
-  return function PeriodicTrigger2({ controller, t }) {
-    const enabled = React3.useSyncExternalStore(controller.subscribe, () => controller.get().periodicPickerEnabled);
-    if (!enabled) return null;
-    return h2(
-      "button",
-      {
-        type: "button",
-        className: "opd-periodic-trigger",
-        title: `${t("periodic.title")} (Alt+M)`,
-        "aria-label": t("periodic.open"),
-        onClick: () => controller.setPeriodicOpen(true)
-      },
-      h2(
-        "svg",
-        { width: 15, height: 15, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.35, "aria-hidden": true },
-        h2("rect", { x: 1.5, y: 2, width: 3.5, height: 3.5, rx: 0.7 }),
-        h2("rect", { x: 6.25, y: 2, width: 3.5, height: 3.5, rx: 0.7 }),
-        h2("rect", { x: 11, y: 2, width: 3.5, height: 3.5, rx: 0.7 }),
-        h2("rect", { x: 1.5, y: 6.5, width: 3.5, height: 3.5, rx: 0.7 }),
-        h2("rect", { x: 6.25, y: 6.5, width: 3.5, height: 3.5, rx: 0.7 }),
-        h2("rect", { x: 11, y: 6.5, width: 3.5, height: 3.5, rx: 0.7 }),
-        h2("rect", { x: 1.5, y: 11, width: 3.5, height: 3.5, rx: 0.7 }),
-        h2("rect", { x: 6.25, y: 11, width: 3.5, height: 3.5, rx: 0.7 }),
-        h2("rect", { x: 11, y: 11, width: 3.5, height: 3.5, rx: 0.7 })
-      )
-    );
-  };
-}
-function createPeriodicPickerModal(React3) {
-  const h2 = React3.createElement;
-  return function PeriodicPickerModal2({ ctx, controller, t }) {
-    const open = React3.useSyncExternalStore(controller.subscribe, () => controller.isPeriodicOpen());
-    const [query, setQuery] = React3.useState("");
-    const [providerFilter, setProviderFilter] = React3.useState("all");
-    const [selectedIdx, setSelectedIdx] = React3.useState(0);
-    const [chosenEffort, setChosenEffort] = React3.useState(null);
-    const [snap, setSnap] = React3.useState({ current: null, groups: [] });
-    const dirRef = React3.useRef(null);
-    const searchRef = React3.useRef(null);
-    React3.useEffect(() => {
-      const onKey = (event) => {
-        if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "m") {
-          event.preventDefault();
-          controller.setPeriodicOpen(!controller.isPeriodicOpen());
-        }
-      };
-      window.addEventListener("keydown", onKey);
-      return () => window.removeEventListener("keydown", onKey);
-    }, [controller]);
-    React3.useEffect(() => {
-      if (!open) return void 0;
-      let directory = null;
-      try {
-        const activeSessionId = ctx.get?.("sessions")?.getActiveSessionId?.() ?? ctx.get?.("uiSession")?.getActiveId?.() ?? "";
-        directory = ctx.get?.("modelDirectories")?.directoryFor?.(activeSessionId) || ctx.get?.("modelDirectories")?.directoryFor?.("");
-      } catch {
-        directory = null;
-      }
-      dirRef.current = directory;
-      if (!directory?.store) {
-        setSnap({ current: null, groups: [] });
-        return void 0;
-      }
-      const update = () => {
-        try {
-          const s = directory.store.getSnapshot();
-          setSnap({ current: s?.current || null, groups: Array.isArray(s?.groups) ? s.groups : [] });
-        } catch {
-          setSnap({ current: null, groups: [] });
-        }
-      };
-      update();
-      const unsub = directory.store.subscribe?.(update);
-      void directory.load?.().catch?.(() => {
-      });
-      window.requestAnimationFrame(() => searchRef.current?.focus?.());
-      return () => {
-        if (typeof unsub === "function") unsub();
-      };
-    }, [open, ctx]);
-    const allElements = React3.useMemo(() => {
-      const out = [];
-      let num = 1;
-      for (const group of snap.groups) {
-        for (const model of group.models || []) {
-          const family = classifyModelFamily(model, group.id);
-          out.push({
-            atomicNumber: num++,
-            provider: group.id,
-            providerName: group.name || group.id,
-            model,
-            family
-          });
-        }
-      }
-      return out;
-    }, [snap.groups]);
-    const filtered = React3.useMemo(() => {
-      const q = query.trim().toLowerCase();
-      return allElements.filter((el) => {
-        if (providerFilter !== "all" && el.provider !== providerFilter) return false;
-        if (!q) return true;
-        return el.model.id?.toLowerCase().includes(q) || el.model.name?.toLowerCase().includes(q) || el.provider?.toLowerCase().includes(q) || el.family.symbol.toLowerCase().includes(q);
-      });
-    }, [allElements, providerFilter, query]);
-    if (!open) return null;
-    const safeIdx = Math.max(0, Math.min(filtered.length - 1, selectedIdx));
-    const focused = filtered[safeIdx] || null;
-    const efforts = focused?.model?.reasoning?.efforts || [];
-    const selectElement = async (el, effortOverride) => {
-      if (!el || !dirRef.current?.select) return;
-      const payload = { provider: el.provider, model: el.model.id };
-      const effort = effortOverride !== void 0 ? effortOverride : chosenEffort ?? el.model.reasoning?.defaultEffort;
-      if (effort !== void 0 && effort !== null && effort !== "") payload.reasoningEffort = effort;
-      try {
-        await dirRef.current.select(payload);
-        emitOpdEvent("model-shift", { provider: el.provider, model: el.model.id });
-        controller.setPeriodicOpen(false);
-      } catch {
-      }
-    };
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        controller.setPeriodicOpen(false);
-      } else if (event.key === "ArrowRight") {
-        event.preventDefault();
-        setSelectedIdx((i) => Math.min(filtered.length - 1, i + 1));
-        setChosenEffort(null);
-      } else if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        setSelectedIdx((i) => Math.max(0, i - 1));
-        setChosenEffort(null);
-      } else if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setSelectedIdx((i) => Math.min(filtered.length - 1, i + 6));
-        setChosenEffort(null);
-      } else if (event.key === "ArrowUp") {
-        event.preventDefault();
-        setSelectedIdx((i) => Math.max(0, i - 6));
-        setChosenEffort(null);
-      } else if (event.key === "Enter" && focused) {
-        event.preventDefault();
-        void selectElement(focused);
-      }
-    };
-    return h2(
-      "div",
-      {
-        className: "opd-periodic-backdrop",
-        role: "dialog",
-        "aria-modal": "true",
-        "aria-label": t("periodic.title"),
-        onClick: (event) => {
-          if (event.target === event.currentTarget) controller.setPeriodicOpen(false);
-        },
-        onKeyDown
-      },
-      h2("style", { "data-opd-periodic": "1" }, PERIODIC_CSS),
-      h2(
-        "div",
-        { className: "opd-periodic-panel" },
-        h2(
-          "div",
-          { className: "opd-periodic-head" },
-          h2("h2", { className: "opd-periodic-title" }, t("periodic.title")),
-          h2("button", { type: "button", className: "opd-periodic-close", onClick: () => controller.setPeriodicOpen(false) }, "Esc")
-        ),
-        h2(
-          "div",
-          { className: "opd-periodic-controls" },
-          h2("input", {
-            ref: searchRef,
-            type: "search",
-            className: "opd-periodic-search",
-            placeholder: t("periodic.search"),
-            value: query,
-            onChange: (event) => {
-              setQuery(event.target.value);
-              setSelectedIdx(0);
-            }
-          }),
-          h2(
-            "div",
-            { className: "opd-periodic-chips" },
-            h2("button", {
-              type: "button",
-              className: "opd-periodic-chip",
-              "aria-pressed": providerFilter === "all",
-              onClick: () => {
-                setProviderFilter("all");
-                setSelectedIdx(0);
-              }
-            }, t("periodic.all")),
-            snap.groups.map((group) => h2("button", {
-              key: group.id,
-              type: "button",
-              className: "opd-periodic-chip",
-              "aria-pressed": providerFilter === group.id,
-              onClick: () => {
-                setProviderFilter(group.id);
-                setSelectedIdx(0);
-              }
-            }, group.name || group.id))
-          )
-        ),
-        h2(
-          "div",
-          { className: "opd-periodic-grid" },
-          filtered.length === 0 ? h2("div", { style: { gridColumn: "1 / -1", textAlign: "center", padding: "32px", color: "var(--dsw-alias-label-tertiary)" } }, t("dock.noMatch")) : filtered.map((el, idx) => {
-            const isActive = snap.current?.provider === el.provider && snap.current?.model === el.model.id;
-            const ctxText = formatContextWindow(el.model.contextWindow);
-            const effortCount = el.model.reasoning?.efforts?.length || 0;
-            return h2(
-              "button",
-              {
-                key: `${el.provider}:${el.model.id}`,
-                type: "button",
-                className: "opd-element-tile",
-                "data-active": isActive ? "1" : "0",
-                "data-focused": idx === safeIdx ? "1" : "0",
-                style: { "--opd-el-color": el.family.color },
-                onMouseEnter: () => {
-                  setSelectedIdx(idx);
-                  setChosenEffort(null);
-                },
-                onClick: () => {
-                  void selectElement(el);
-                }
-              },
-              h2(
-                "div",
-                { className: "opd-el-top" },
-                h2("span", null, el.atomicNumber),
-                h2("span", null, ctxText)
-              ),
-              h2("div", { className: "opd-el-symbol" }, el.family.symbol),
-              h2(
-                "div",
-                null,
-                h2("div", { className: "opd-el-name", title: el.model.name || el.model.id }, shortModelName(el.model)),
-                effortCount > 0 && h2(
-                  "div",
-                  { className: "opd-el-dots", "aria-hidden": true },
-                  Array.from({ length: Math.min(5, effortCount) }).map((_, i) => h2("span", { key: i, className: "opd-el-dot" }))
-                )
-              )
-            );
-          })
-        ),
-        focused && h2(
-          "div",
-          { className: "opd-periodic-footer" },
-          h2(
-            "div",
-            null,
-            h2("strong", { style: { color: focused.family.color, marginRight: "8px" } }, `${focused.family.symbol} · ${focused.model.name || focused.model.id}`),
-            h2("span", { style: { color: "var(--dsw-alias-label-tertiary)" } }, `${focused.providerName} ${formatContextWindow(focused.model.contextWindow) ? `· ${formatContextWindow(focused.model.contextWindow)}` : ""}`)
-          ),
-          efforts.length > 0 && h2(
-            "div",
-            { className: "opd-periodic-efforts" },
-            efforts.map((eff) => h2("button", {
-              key: eff.id,
-              type: "button",
-              className: "opd-periodic-effort-btn",
-              "aria-pressed": (chosenEffort ?? (snap.current?.model === focused.model.id ? snap.current?.reasoningEffort : focused.model.reasoning?.defaultEffort)) === eff.id,
-              onClick: () => {
-                setChosenEffort(eff.id);
-                void selectElement(focused, eff.id);
-              }
-            }, eff.name || eff.id))
-          )
-        )
-      )
-    );
-  };
-}
-
 // src/model/vial.js
 var import_vial_core = __toESM(require_vial_core(), 1);
 var ReactDOM = require("react-dom");
 var VIAL_CSS = `
+[data-conversation-region="chat"][data-content-phase="active"] [data-composer-seat]:has([data-opd-dock-inline="1"]) {
+  padding-bottom: 20px !important;
+}
+[data-opd-dock-host="1"] {
+  position: relative !important;
+}
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"] {
+  position: absolute !important;
+  left: var(--opd-dock-left, 160px) !important;
+  top: var(--opd-dock-top, 0px) !important;
+  width: var(--opd-dock-width, auto) !important;
+  height: 28px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  z-index: 6 !important;
+}
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"] [data-slot="conversation.composer.dock"] {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  pointer-events: none !important;
+}
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"] [data-slot="conversation.composer.dock"] > *,
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-slot="conversation.composer.dock"] > * {
+  pointer-events: auto !important;
+  flex-shrink: 0 !important;
+}
+[data-composer-seat]:has(.opd-vial-btn[data-opd-vial-mode="replace"]) :is(
+  [data-slot-item="usage"]:not(:has(.opd-vial-btn)),
+  button:not(.opd-vial-btn):has(circle[stroke-dasharray])
+) {
+  display: none !important;
+}
 .opd-vial-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
-  height: 26px;
-  border-radius: 999px;
-  corner-shape: round;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2) 80%, transparent);
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 72%, transparent);
+  gap: 3px;
+  padding: 0 4px;
+  margin: 0;
+  height: 18px;
+  line-height: 1;
+  border-radius: 5px;
+  border: 0;
+  background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  vertical-align: middle;
   cursor: pointer;
-  transition: border-color 160ms ease, background-color 160ms ease;
+  transition: background-color 160ms ease, color 160ms ease;
 }
 .opd-vial-btn:hover {
-  border-color: var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-interactive-bg-hover, color-mix(in srgb, var(--dsw-alias-bg-layer-2) 72%, transparent));
   color: var(--dsw-alias-label-primary);
 }
 .opd-vial-canvas {
   display: block;
-  width: 16px;
-  height: 22px;
+  width: 11px;
+  height: 15px;
+  flex-shrink: 0;
 }
 .opd-vial-popover {
   position: fixed;
@@ -13167,10 +13419,150 @@ function pressureColor(ratio) {
   if (ratio >= 0.4) return "#8b5cf6";
   return "#3186ff";
 }
+function bindInlineComposerDock() {
+  if (typeof document === "undefined" || typeof window === "undefined") {
+    return { dispose() {
+    } };
+  }
+  let disposed = false;
+  let raf = 0;
+  const activeMap = /* @__PURE__ */ new Map();
+  const resolveDockRow = (seatEl, dockEl, card) => {
+    let node = dockEl;
+    while (node.parentElement && node.parentElement !== seatEl && (!card || !node.parentElement.contains(card))) {
+      node = node.parentElement;
+    }
+    if (card && node.contains(card)) return null;
+    return node;
+  };
+  const clearEntry = (seatEl) => {
+    const prev = activeMap.get(seatEl);
+    if (!prev) return;
+    prev.dockRow?.removeAttribute?.("data-opd-dock-inline");
+    prev.dockRow?.style?.removeProperty?.("--opd-dock-left");
+    prev.dockRow?.style?.removeProperty?.("--opd-dock-top");
+    prev.dockRow?.style?.removeProperty?.("--opd-dock-width");
+    prev.hostEl?.removeAttribute?.("data-opd-dock-host");
+    activeMap.delete(seatEl);
+  };
+  const syncSeat = (seatEl) => {
+    const card = seatEl.querySelector("[data-composer-card]");
+    const dockEl = seatEl.querySelector('[data-slot="conversation.composer.dock"]');
+    if (!card || !dockEl || !dockEl.isConnected || dockEl.childElementCount === 0) {
+      clearEntry(seatEl);
+      return;
+    }
+    const dockRow = resolveDockRow(seatEl, dockEl, card);
+    const hostEl = dockRow?.parentElement || null;
+    if (!dockRow || !hostEl) {
+      clearEntry(seatEl);
+      return;
+    }
+    const cr = card.getBoundingClientRect();
+    if (cr.width < 360 || cr.height < 48) {
+      clearEntry(seatEl);
+      return;
+    }
+    const anchor = card.querySelector('[data-slot="conversation.input.right"], [data-slot="conversation.input.model"], button');
+    let rowEl = anchor;
+    while (rowEl && rowEl.parentElement && rowEl.parentElement !== card) {
+      rowEl = rowEl.parentElement;
+    }
+    if (!rowEl || rowEl.tagName === "TEXTAREA") rowEl = card.lastElementChild;
+    if (!rowEl || rowEl === card) {
+      clearEntry(seatEl);
+      return;
+    }
+    const rr = rowEl.getBoundingClientRect();
+    if (rr.height <= 0 || rr.height > 72) {
+      clearEntry(seatEl);
+      return;
+    }
+    const midX = cr.left + cr.width * 0.5;
+    let leftMax = cr.left + 12;
+    let rightMin = cr.right - 12;
+    const candidates = [
+      ...Array.from(rowEl.children),
+      ...Array.from(rowEl.querySelectorAll('button, [role="button"], [role="combobox"], a, [data-slot="conversation.input.model"], [data-slot="conversation.input.right"]'))
+    ];
+    for (const ctrl of candidates) {
+      if (!(ctrl instanceof Element)) continue;
+      const r = ctrl.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || r.width > cr.width * 0.65) continue;
+      if (r.bottom < rr.top - 6 || r.top > rr.bottom + 6) continue;
+      const cx = (r.left + r.right) * 0.5;
+      if (cx < midX) {
+        if (r.right > leftMax) leftMax = r.right;
+      } else {
+        if (r.left < rightMin) rightMin = r.left;
+      }
+    }
+    const leftPad = Math.max(14, Math.ceil(leftMax - cr.left + 12));
+    const rightPad = Math.max(14, Math.ceil(cr.right - rightMin + 12));
+    const freeSpan = cr.width - leftPad - rightPad;
+    if (freeSpan < 140) {
+      clearEntry(seatEl);
+      return;
+    }
+    const prev = activeMap.get(seatEl);
+    if (prev && (prev.dockRow !== dockRow || prev.hostEl !== hostEl)) {
+      clearEntry(seatEl);
+    }
+    activeMap.set(seatEl, { dockRow, hostEl });
+    hostEl.setAttribute("data-opd-dock-host", "1");
+    const hostRect = hostEl.getBoundingClientRect();
+    const targetCenterY = (rr.top + rr.bottom) * 0.5;
+    const dockHeight = 28;
+    const topOffset = Math.round(targetCenterY - hostRect.top - dockHeight / 2);
+    const leftOffset = Math.round(cr.left - hostRect.left + leftPad);
+    dockRow.setAttribute("data-opd-dock-inline", "1");
+    dockRow.style.setProperty("--opd-dock-left", `${leftOffset}px`);
+    dockRow.style.setProperty("--opd-dock-top", `${topOffset}px`);
+    dockRow.style.setProperty("--opd-dock-width", `${Math.floor(freeSpan)}px`);
+  };
+  const syncAll = () => {
+    raf = 0;
+    if (disposed) return;
+    const seats = Array.from(document.querySelectorAll("[data-composer-seat]"));
+    const live = new Set(seats);
+    for (const oldSeat of [...activeMap.keys()]) {
+      if (!live.has(oldSeat) || !oldSeat.isConnected) clearEntry(oldSeat);
+    }
+    for (const seat of seats) syncSeat(seat);
+  };
+  const schedule = () => {
+    if (!disposed && !raf) raf = window.requestAnimationFrame(syncAll);
+  };
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+  const mo = typeof MutationObserver === "function" ? new MutationObserver((records) => {
+    const relevant = records.some((rec) => {
+      const t = rec.target instanceof Element ? rec.target : rec.target?.parentElement;
+      return !t || !t.closest(".opd-pet-overlay, .opd-rim-frame, .opd-hero-bg");
+    });
+    if (relevant) schedule();
+  }) : null;
+  if (document.body) {
+    ro?.observe(document.body);
+    mo?.observe(document.body, { childList: true, subtree: true });
+  }
+  window.addEventListener("resize", schedule, { passive: true });
+  schedule();
+  return {
+    dispose() {
+      disposed = true;
+      if (raf) window.cancelAnimationFrame(raf);
+      ro?.disconnect();
+      mo?.disconnect();
+      window.removeEventListener("resize", schedule);
+      for (const seat of [...activeMap.keys()]) clearEntry(seat);
+    }
+  };
+}
 function createContextVial(React3) {
   const h2 = React3.createElement;
   return function ContextVial2({ useProjection, controller, t }) {
     const scheme = React3.useSyncExternalStore(controller.subscribe, () => controller.getColorScheme());
+    const vialMode = React3.useSyncExternalStore(controller.subscribe, () => controller.get().vialMode);
     const pressure = typeof useProjection === "function" ? useProjection("contextPressure") : null;
     const breakdown = typeof useProjection === "function" ? useProjection("contextBreakdown") : null;
     const usage = typeof useProjection === "function" ? useProjection("tokenUsage") : null;
@@ -13205,42 +13597,44 @@ function createContextVial(React3) {
       let raf = 0;
       let frames = 0;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      canvas.width = 16 * dpr;
-      canvas.height = 22 * dpr;
+      const cw = 12;
+      const ch = 16;
+      canvas.width = cw * dpr;
+      canvas.height = ch * dpr;
       ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
       const draw = () => {
         if (phys?.step) phys.step(1 / 60);
-        ctx2d.clearRect(0, 0, 16, 22);
+        ctx2d.clearRect(0, 0, cw, ch);
         ctx2d.save();
         ctx2d.beginPath();
-        ctx2d.roundRect(2.5, 2, 11, 18, 4.5);
+        ctx2d.roundRect(1.5, 1.25, 9, 13.5, 3.5);
         ctx2d.clip();
         ctx2d.fillStyle = scheme === "light" ? "rgba(15, 23, 42, 0.08)" : "rgba(255, 255, 255, 0.08)";
-        ctx2d.fillRect(2.5, 2, 11, 18);
+        ctx2d.fillRect(1.5, 1.25, 9, 13.5);
         const color = pressureColor(ratio);
-        const surfY = 20 - Math.max(0.1, ratio) * 16.5;
+        const surfY = 14.75 - Math.max(0.1, ratio) * 12.2;
         ctx2d.beginPath();
-        ctx2d.moveTo(2, 22);
-        const nodes = 12;
+        ctx2d.moveTo(1, 16);
+        const nodes = 10;
         for (let i = 0; i <= nodes; i++) {
-          const x = 2 + i / nodes * 12;
+          const x = 1 + i / nodes * 10;
           const nx = i / nodes * 2 - 1;
-          const wave = phys?.sampleWaveAt ? phys.sampleWaveAt(nx) * 0.25 : Math.sin(frames * 0.08 + i) * 0.5;
+          const wave = phys?.sampleWaveAt ? phys.sampleWaveAt(nx) * 0.2 : Math.sin(frames * 0.08 + i) * 0.4;
           ctx2d.lineTo(x, surfY + wave);
         }
-        ctx2d.lineTo(14, 22);
+        ctx2d.lineTo(11, 16);
         ctx2d.closePath();
         ctx2d.fillStyle = color;
         ctx2d.globalAlpha = 0.88;
         ctx2d.fill();
         ctx2d.globalAlpha = 0.45;
         ctx2d.fillStyle = "#FFFFFF";
-        ctx2d.fillRect(4.5, 3, 1.5, 16);
+        ctx2d.fillRect(3.2, 2.2, 1.2, 11.6);
         ctx2d.restore();
         ctx2d.strokeStyle = scheme === "light" ? "rgba(15,23,42,0.28)" : "rgba(255,255,255,0.28)";
-        ctx2d.lineWidth = 1;
+        ctx2d.lineWidth = 0.9;
         ctx2d.beginPath();
-        ctx2d.roundRect(2.5, 2, 11, 18, 4.5);
+        ctx2d.roundRect(1.5, 1.25, 9, 13.5, 3.5);
         ctx2d.stroke();
         frames++;
         if (!document.hidden && (frames < 90 || ratio >= 0.85)) {
@@ -13356,13 +13750,13 @@ function createContextVial(React3) {
     return h2(
       React3.Fragment,
       null,
-      h2("style", { "data-opd-vial": "1" }, VIAL_CSS),
       h2(
         "button",
         {
           ref: btnRef,
           type: "button",
           className: "opd-vial-btn",
+          "data-opd-vial-mode": vialMode,
           "aria-expanded": open,
           onClick: toggle,
           onPointerEnter: () => physRef.current?.injectSlosh?.(0.9)
@@ -13682,7 +14076,15 @@ var AMBIENT_GAP_MS = 33;
 var IDLE_PAUSE_MS = 2e4;
 var CW = import_ripple_core.default.RIPPLE.cellWidth;
 var CH = import_ripple_core.default.RIPPLE.cellHeight;
+var CONV_PRESETS = {
+  subtle: { alphaScale: 0.6, nebulaLiftScale: 0.4, auraLiftScale: 0.45, auraStrength: 0.55, radius: 196, prismScale: 0.62, speedMin: 260, carryStep: 56 },
+  medium: { alphaScale: 0.85, nebulaLiftScale: 0.75, auraLiftScale: 0.75, auraStrength: 0.82, radius: 215, prismScale: 0.85, speedMin: 220, carryStep: 44 },
+  full: { alphaScale: 1, nebulaLiftScale: 1, auraLiftScale: 1, auraStrength: 1, radius: 230, prismScale: 1, speedMin: 180, carryStep: 36 }
+};
+var EXCLUDE_POINTER_SELECTOR = 'aside,[role="menu"],[role="listbox"],[role="dialog"],.opd-dock-shell,.opd-periodic-modal';
+var PRESS_INTERACTIVE_SELECTOR = 'button,a,input,textarea,select,label,[contenteditable],[role="button"],[role="checkbox"],[role="switch"],[role="tab"],[role="combobox"],[role="dialog"],[role="menu"],[role="listbox"],[data-composer-card],[data-opd-heatmap],.ag-v2-mascot-actor,.ag-v2-mini-crab-canvas,.opd-pet-overlay';
 var STAGE_CSS = [
+  '[data-conversation-region="chat"]{position:relative;isolation:isolate}',
   ".opd-hero-bg{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}",
   ".opd-hero-glow{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:0}",
   ".opd-hero-canvas{position:relative;display:block;pointer-events:none;z-index:1}",
@@ -13732,6 +14134,7 @@ function attachHeroRipple(stage, initialOptions) {
   const bgHost = doc.createElement("div");
   bgHost.className = "opd-hero-bg";
   bgHost.setAttribute("aria-hidden", "true");
+  bgHost.setAttribute("data-ripple-mode", initialOptions.mode || "home");
   const glowCanvas = doc.createElement("canvas");
   glowCanvas.className = "opd-hero-glow";
   glowCanvas.setAttribute("aria-hidden", "true");
@@ -13744,10 +14147,23 @@ function attachHeroRipple(stage, initialOptions) {
   let disposed = false;
   let visible = true;
   let winBlurred = false;
+  let mode = initialOptions.mode || "home";
+  let convLevel = initialOptions.convLevel || "medium";
+  let darkAura = initialOptions.darkAura || "balanced";
+  let targetFps = initialOptions.targetFps || "auto";
   let paletteId = initialOptions.palette;
   let accentId = initialOptions.accent;
   let scheme = initialOptions.scheme;
   let tokens = resolveRippleTokens(paletteId, accentId, scheme);
+  const darkAuraScale = () => tokens.dark ? { subtle: 0.72, balanced: 1, vivid: 1.24 }[darkAura] || 1 : 1;
+  const targetMinGapMs = () => {
+    const n = Number(targetFps);
+    return Number.isFinite(n) && n > 0 ? Math.max(4, Math.floor(1e3 / n)) : 0;
+  };
+  function syncModeDisplay() {
+    glowCanvas.style.display = mode === "home" ? "" : "none";
+  }
+  syncModeDisplay();
   let width = 0;
   let height = 0;
   let cols = 0;
@@ -13899,25 +14315,30 @@ function attachHeroRipple(stage, initialOptions) {
     return !disposed && !doc.hidden && visible && !winBlurred && !isReducedMotion();
   }
   function buildFieldPalette(now) {
+    const isConv = mode === "conv";
+    const cp = isConv ? CONV_PRESETS[convLevel] || CONV_PRESETS.medium : null;
     const active = auraState.active && auraState.f > 5e-3 && !isReducedMotion();
     auraPayload.x = active ? auraState.x : 0;
     auraPayload.y = active ? auraState.y : 0;
-    auraPayload.radius = 230;
-    auraPayload.strength = active ? auraState.f : 0;
+    auraPayload.radius = cp ? cp.radius : 230;
+    auraPayload.strength = active ? auraState.f * (cp ? cp.auraStrength : 1) : 0;
     auraPayload.active = active;
+    const da = darkAuraScale();
     return {
       ink: tokens.ink,
       wave: tokens.wave,
       dark: tokens.dark,
       fontFamily: tokens.fontFamily,
       spectrum: tokens.spectrum,
+      conv: isConv,
+      da,
       ambientIntensity: 1,
-      prismStrength: tokens.spectrum === "mono" ? 0.55 : 1,
+      prismStrength: (tokens.spectrum === "mono" ? 0.55 : 1) * (cp ? cp.prismScale : 1) * da,
       aura: auraPayload,
-      auraPhase: now * 6e-4,
-      alphaScale: 1,
-      nebulaLiftScale: 1,
-      auraLiftScale: 1
+      auraPhase: now * (isConv ? 52e-5 : 6e-4),
+      alphaScale: cp ? cp.alphaScale : 1,
+      nebulaLiftScale: cp ? cp.nebulaLiftScale : 1,
+      auraLiftScale: cp ? cp.auraLiftScale : 1
     };
   }
   function stopLoop(phase = "idle") {
@@ -13966,14 +14387,16 @@ function attachHeroRipple(stage, initialOptions) {
       auraState.f = 0;
     }
     const pal = buildFieldPalette(animTime);
-    glow?.draw?.(animTime, {
-      dark: pal.dark,
-      still,
-      strength: inTide ? horizonState.strength : 1,
-      reach: horizonState.reach,
-      ambientIntensity: 1,
-      spectrum: tokens.spectrum
-    });
+    if (mode === "home") {
+      glow?.draw?.(animTime, {
+        dark: pal.dark,
+        still,
+        strength: inTide ? horizonState.strength : 1,
+        reach: horizonState.reach,
+        ambientIntensity: 1,
+        spectrum: tokens.spectrum
+      });
+    }
     field?.draw?.(animTime, pal, still);
     lastDrawNow = now;
     forceDraw = false;
@@ -14000,7 +14423,8 @@ function attachHeroRipple(stage, initialOptions) {
       stopLoop("idle");
       return;
     }
-    const minGap = interactive ? 0 : AMBIENT_GAP_MS;
+    const capGap = targetMinGapMs();
+    const minGap = interactive ? capGap : Math.max(AMBIENT_GAP_MS, capGap);
     if (!forceDraw && minGap > 0 && lastDrawNow > 0 && now - lastDrawNow < minGap) {
       rafId = win.requestAnimationFrame(tick);
       return;
@@ -14088,15 +14512,18 @@ function attachHeroRipple(stage, initialOptions) {
       }
       return;
     }
+    const cp = mode === "conv" ? CONV_PRESETS[convLevel] || CONV_PRESETS.medium : null;
+    const minSpd = cp ? cp.speedMin : 190;
+    const stepDist = cp ? cp.carryStep : 38;
     if (lastPtrX !== null && lastPtrY !== null) {
       const dist = Math.hypot(x - lastPtrX, y - lastPtrY);
       const dtSec = Math.max(4e-3, (now - lastMoveAt) / 1e3);
       const spd = dist / dtSec;
-      if (spd >= 220) {
+      if (spd >= minSpd) {
         moveCarry += dist;
-        if (moveCarry >= 42) {
-          moveCarry = Math.min(20, moveCarry - 42);
-          const speedNorm = clamp2((spd - 220) / 1800, 0.05, 1);
+        if (moveCarry >= stepDist) {
+          moveCarry = Math.min(20, moveCarry - stepDist);
+          const speedNorm = clamp2((spd - minSpd) / 1600, 0.08, 1);
           waves.skimmer(Math.floor(x / CW), Math.floor(y / CH), speedNorm);
         }
       } else {
@@ -14191,10 +14618,35 @@ function attachHeroRipple(stage, initialOptions) {
     visible = entry?.isIntersecting ?? true;
     onVisibilityChange();
   });
+  const onWinPointerMove = (event) => {
+    if (disposed || doc.hidden || winBlurred) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest(EXCLUDE_POINTER_SELECTOR)) {
+      onPointerLeave();
+      return;
+    }
+    onPointerMove(event.clientX, event.clientY);
+  };
+  const onWinPointerDown = (event) => {
+    if (disposed || doc.hidden || winBlurred) return;
+    if (event.button !== 0) {
+      onInteraction();
+      return;
+    }
+    const target = event.target;
+    if (target instanceof Element && (target.closest(EXCLUDE_POINTER_SELECTOR) || target.closest(PRESS_INTERACTIVE_SELECTOR))) {
+      onInteraction();
+      return;
+    }
+    onPointerDown(event.clientX, event.clientY);
+  };
   resizeObserver.observe(bgHost);
   visibilityObserver.observe(bgHost);
   doc.addEventListener("visibilitychange", onVisibilityChange);
   doc.addEventListener("keydown", onKeyDown, { passive: true });
+  win.addEventListener("pointermove", onWinPointerMove, { passive: true, capture: true });
+  win.addEventListener("pointerdown", onWinPointerDown, { passive: true, capture: true });
+  doc.documentElement?.addEventListener("pointerleave", onPointerLeave);
   win.addEventListener("blur", onBlur);
   win.addEventListener("focus", onFocus);
   reducedMotionQuery?.addEventListener?.("change", onMotionChange);
@@ -14215,11 +14667,30 @@ function attachHeroRipple(stage, initialOptions) {
     onPointerDown,
     onInteraction,
     refreshCalmZones: updateCalmZones,
+    updateMode(nextMode, nextConvLevel, nextDarkAura, nextTargetFps) {
+      const m = nextMode || "home";
+      const lv = nextConvLevel || "medium";
+      const da = nextDarkAura || "balanced";
+      const fps = nextTargetFps || "auto";
+      if (m === mode && lv === convLevel && da === darkAura && fps === targetFps) return;
+      mode = m;
+      convLevel = lv;
+      darkAura = da;
+      targetFps = fps;
+      bgHost.setAttribute("data-ripple-mode", mode);
+      syncModeDisplay();
+      glow?.invalidate?.();
+      field?.invalidate?.();
+      forceDraw = true;
+      if (canRun()) wake(true);
+      else if (rafId === 0) drawOneFrame(performance.now(), isReducedMotion());
+    },
     updateTheme(nextPalette, nextAccent, nextScheme, replay) {
       paletteId = nextPalette;
       accentId = nextAccent;
       scheme = nextScheme;
       tokens = resolveRippleTokens(paletteId, accentId, scheme);
+      syncModeDisplay();
       glow?.invalidate?.();
       field?.invalidate?.();
       forceDraw = true;
@@ -14242,6 +14713,9 @@ function attachHeroRipple(stage, initialOptions) {
       themeObserver.disconnect();
       doc.removeEventListener("visibilitychange", onVisibilityChange);
       doc.removeEventListener("keydown", onKeyDown);
+      win.removeEventListener("pointermove", onWinPointerMove, true);
+      win.removeEventListener("pointerdown", onWinPointerDown, true);
+      doc.documentElement?.removeEventListener("pointerleave", onPointerLeave);
       win.removeEventListener("blur", onBlur);
       win.removeEventListener("focus", onFocus);
       reducedMotionQuery?.removeEventListener?.("change", onMotionChange);
@@ -14262,14 +14736,14 @@ function attachHeroRipple(stage, initialOptions) {
 }
 function createHeroSweep(React3) {
   const h2 = React3.createElement;
-  return function HeroSweepCanvas({ palette, accent, scheme, glass, handleRef }) {
+  return function HeroSweepCanvas({ palette, accent, scheme, glass, mode = "home", convLevel = "medium", darkAura = "balanced", targetFps = "auto", handleRef }) {
     const stageRef = React3.useRef(null);
     const engineRef = React3.useRef(null);
     const prevKeyRef = React3.useRef(`${palette}:${accent}:${scheme}`);
     React3.useEffect(() => {
       const stage = stageRef.current;
       if (!stage) return;
-      const engine = attachHeroRipple(stage, { palette, accent, scheme });
+      const engine = attachHeroRipple(stage, { palette, accent, scheme, mode, convLevel, darkAura, targetFps });
       engineRef.current = engine;
       if (handleRef) handleRef.current = engine;
       return () => {
@@ -14278,6 +14752,9 @@ function createHeroSweep(React3) {
         engine.dispose();
       };
     }, []);
+    React3.useEffect(() => {
+      engineRef.current?.updateMode?.(mode, convLevel, darkAura, targetFps);
+    }, [mode, convLevel, darkAura, targetFps]);
     React3.useEffect(() => {
       const engine = engineRef.current;
       if (!engine) return;
@@ -15960,7 +16437,9 @@ var STAGE_CSS2 = `
   width: 40px;
   height: 32px;
   image-rendering: pixelated;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
   transition: transform .1s linear;
 }
 .opd-mascot-stage .ag-v2-mini-crab-canvas:is(:active, [data-direct="1"]) {
@@ -16248,7 +16727,7 @@ function createComposerMascotOverlay(React3) {
       if (chatEl) ro?.observe(chatEl);
       const initialLayout = alignToCard();
       const rig = import_dual_mascot_rig.default.mountDualMascotStage(hostEl, {
-        mascot: initialRef.current.roster || "quad",
+        mascot: initialRef.current.roster || "quad-minis",
         camp: initialRef.current.camp || "deepseek",
         streaming: false,
         hasError: false,
@@ -16359,7 +16838,7 @@ function createComposerMascotOverlay(React3) {
       const rig = rigRef.current;
       if (!rig) return;
       rig.setState({
-        mascot: roster || "quad",
+        mascot: roster || "quad-minis",
         camp: camp || "deepseek",
         streaming: isRunning,
         streamTier,
@@ -16380,7 +16859,7 @@ function createComposerMascotOverlay(React3) {
       return () => setWinterDecorEnabled(false);
     }, [winterDecor2]);
     React3.useEffect(() => {
-      if (roster === "quad-minis") recordBondInteraction("mini_crabs", "whale");
+      if (roster === "quad-minis" || roster === "minis") recordBondInteraction("mini_crabs", "whale");
     }, [roster]);
     React3.useEffect(() => {
       return onOpdEvent("mascot-action", (evt) => {
@@ -16730,6 +17209,7 @@ var DRAFT_KEY = "obsidian-prism-dsh:drafts";
 var MAX_DRAFTS = 30;
 function createDraftStore(storage) {
   const getSt = () => storage ?? (typeof localStorage !== "undefined" ? localStorage : null);
+  let lastAt = 0;
   function readAll() {
     try {
       const raw = getSt()?.getItem?.(DRAFT_KEY);
@@ -16757,7 +17237,11 @@ function createDraftStore(storage) {
       const map = readAll();
       const clean = String(text || "");
       if (!clean.trim()) delete map[sessionKey];
-      else map[sessionKey] = { text: clean, at: Date.now() };
+      else {
+        const at = Math.max(Date.now(), lastAt + 1);
+        lastAt = at;
+        map[sessionKey] = { text: clean, at };
+      }
       writeAll(map);
     },
     remove(sessionKey) {
@@ -16855,13 +17339,16 @@ var GUARD_CSS = `
 .opd-context-guard {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 9px;
+  gap: 4px;
+  height: 20px;
+  line-height: 1;
+  padding: 0 7px;
   border-radius: 999px;
   corner-shape: round;
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   border: 1px solid color-mix(in srgb, var(--opd-guard-color) 52%, transparent);
   background: color-mix(in srgb, var(--opd-guard-color) 16%, var(--dsw-alias-bg-layer-1));
   color: var(--opd-guard-color);
@@ -16904,18 +17391,13 @@ function createContextGuard(React3) {
     if (pct < threshold) return null;
     const severe = pct >= 90;
     const color = severe ? "var(--dsw-alias-state-error-primary, #f0616a)" : "var(--dsw-alias-state-warn-primary, #e3a63f)";
-    return h2(
-      React3.Fragment,
-      null,
-      h2("style", { "data-opd-guard": "1" }, GUARD_CSS),
-      h2("button", {
-        type: "button",
-        className: "opd-context-guard",
-        style: { "--opd-guard-color": color },
-        title: t("contextGuard.insert"),
-        onClick: insertCompactIntoComposer
-      }, `⚠ ${pct}% · /compact`)
-    );
+    return h2("button", {
+      type: "button",
+      className: "opd-context-guard",
+      style: { "--opd-guard-color": color },
+      title: t("contextGuard.insert"),
+      onClick: insertCompactIntoComposer
+    }, `⚠ ${pct}% · /compact`);
   };
 }
 
@@ -18042,7 +18524,8 @@ function buildGlassCss(theme, level) {
     '[data-conversation-region="chat"]:is([data-content-phase="active"],[data-content-phase="settling"]):has([data-session-panel-moving])::before{transition:right 160ms cubic-bezier(0.4,0,0.2,1)}',
     // Suppress ambient glow on full-bleed trace/stats overlays
     '[data-conversation-region="chat"]:has([data-conversation-composer-overlay])::before{display:none}',
-    `[data-conversation-region="chat"][data-content-phase="active"]:not(:has([data-conversation-composer-overlay])) [data-composer-seat][data-conversation-region="composer"]{background:radial-gradient(ellipse 64% 160% at 50% 120%,${seatCoreGlow},transparent 72%),radial-gradient(ellipse 36% 140% at 68% 118%,${seatAccentGlow},transparent 68%),radial-gradient(ellipse 36% 135% at 32% 122%,${seatSecondaryGlow},transparent 70%),linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-base) 0%,transparent) 0px,color-mix(in srgb,var(--dsw-alias-bg-base) 92%,transparent) 36px,var(--dsw-alias-bg-base) 76px)}`
+    // Keep composer seat transparent — no dark bottom slab covering the composer or below it
+    '[data-conversation-region="chat"] [data-composer-seat][data-conversation-region="composer"]{background:transparent!important}'
   ];
   if (isStrong && material.dot[scheme] > 0) {
     const dotColor = mix(optics.dotTint, material.dot[scheme], "transparent");
@@ -18118,7 +18601,10 @@ function syncGlassStyle(theme, level) {
 
 // src/core/store.js
 var AUTO_PAIR_MODES = ["off", "cool", "warm"];
-var PET_ROSTERS = ["quad", "crab", "quad-minis"];
+var PET_ROSTERS = ["quad-minis", "quad", "minis", "crab"];
+var CONV_RIPPLE_LEVELS = ["off", "subtle", "medium", "full"];
+var DARK_AURA_LEVELS = ["subtle", "balanced", "vivid"];
+var TARGET_FPS_OPTIONS = ["auto", "30", "60", "120"];
 var MOTION_TIERS = ["off", "subtle", "standard", "ultra"];
 var VIAL_MODES = ["off", "coexist", "replace"];
 var BUBBLE_STYLES = ["classic", "prism", "aura"];
@@ -18131,20 +18617,27 @@ var LANG_OPTIONS = ["auto", "zh", "en"];
 var HIDEABLE_MODULES = ["wallpaper", "mascot", "ai"];
 var PREF_KEY = "obsidian-prism-dsh:prefs";
 var LAYER_SOURCE = "obsidian-prism-dsh/layers";
+var PREFS_SCHEMA_VERSION = 2;
 var DEFAULT_PREFS = Object.freeze({
+  _v: PREFS_SCHEMA_VERSION,
   palette: "auto",
-  autoPair: "off",
+  autoPair: "cool",
   accent: "auto",
   radius: "soft",
   glass: "standard",
   ambient: "100",
+  darkAura: "balanced",
+  targetFps: "auto",
   motion: "ultra",
   smoothCaret: true,
   streamChoreography: true,
   convAura: true,
+  convRipple: "medium",
   userBubbleStyle: "classic",
   facetedCards: false,
   duotoneIcons: false,
+  sidebarCompact: false,
+  composerCompact: false,
   uiFont: "",
   codeFont: "system",
   codeFontCustom: "",
@@ -18152,13 +18645,14 @@ var DEFAULT_PREFS = Object.freeze({
   terminalFont: "",
   customCss: "",
   showPet: true,
-  petRoster: "quad",
+  petRoster: "quad-minis",
   winterDecor: false,
   heroSweep: true,
   showHeatmap: true,
   heatmapCollapsed: false,
   periodicPickerEnabled: true,
-  vialMode: "coexist",
+  effortSlider: true,
+  vialMode: "replace",
   codeFold: true,
   turnOutline: true,
   composerDrafts: false,
@@ -18195,19 +18689,25 @@ function sanitizePrefs(raw) {
   const radiusValid = src.radius === "soft" || RADII.some((r) => r.id === src.radius);
   const hidden = Array.isArray(src.hiddenDockTabs) ? [...new Set(src.hiddenDockTabs.filter((id) => HIDEABLE_MODULES.includes(id)))] : [];
   return {
+    _v: PREFS_SCHEMA_VERSION,
     palette: paletteValid ? src.palette : DEFAULT_PREFS.palette,
     autoPair: AUTO_PAIR_MODES.includes(src.autoPair) ? src.autoPair : DEFAULT_PREFS.autoPair,
     accent: accentValid ? src.accent : DEFAULT_PREFS.accent,
     radius: radiusValid ? src.radius : DEFAULT_PREFS.radius,
     glass: GLASS_LEVELS.includes(src.glass) ? src.glass : DEFAULT_PREFS.glass,
     ambient: AMBIENT_IDS.includes(src.ambient) ? src.ambient : DEFAULT_PREFS.ambient,
+    darkAura: DARK_AURA_LEVELS.includes(src.darkAura) ? src.darkAura : DEFAULT_PREFS.darkAura,
+    targetFps: TARGET_FPS_OPTIONS.includes(String(src.targetFps)) ? String(src.targetFps) : DEFAULT_PREFS.targetFps,
     motion: MOTION_TIERS.includes(src.motion) ? src.motion : DEFAULT_PREFS.motion,
     smoothCaret: typeof src.smoothCaret === "boolean" ? src.smoothCaret : DEFAULT_PREFS.smoothCaret,
     streamChoreography: typeof src.streamChoreography === "boolean" ? src.streamChoreography : DEFAULT_PREFS.streamChoreography,
     convAura: typeof src.convAura === "boolean" ? src.convAura : DEFAULT_PREFS.convAura,
+    convRipple: CONV_RIPPLE_LEVELS.includes(src.convRipple) ? src.convRipple : DEFAULT_PREFS.convRipple,
     userBubbleStyle: BUBBLE_STYLES.includes(src.userBubbleStyle) ? src.userBubbleStyle : DEFAULT_PREFS.userBubbleStyle,
     facetedCards: typeof src.facetedCards === "boolean" ? src.facetedCards : DEFAULT_PREFS.facetedCards,
     duotoneIcons: typeof src.duotoneIcons === "boolean" ? src.duotoneIcons : DEFAULT_PREFS.duotoneIcons,
+    sidebarCompact: typeof src.sidebarCompact === "boolean" ? src.sidebarCompact : DEFAULT_PREFS.sidebarCompact,
+    composerCompact: typeof src.composerCompact === "boolean" ? src.composerCompact : DEFAULT_PREFS.composerCompact,
     uiFont: typeof src.uiFont === "string" ? src.uiFont.slice(0, 160) : "",
     codeFont: CODE_FONTS.includes(src.codeFont) ? src.codeFont : DEFAULT_PREFS.codeFont,
     codeFontCustom: typeof src.codeFontCustom === "string" ? src.codeFontCustom.slice(0, 160) : "",
@@ -18221,6 +18721,7 @@ function sanitizePrefs(raw) {
     showHeatmap: typeof src.showHeatmap === "boolean" ? src.showHeatmap : DEFAULT_PREFS.showHeatmap,
     heatmapCollapsed: typeof src.heatmapCollapsed === "boolean" ? src.heatmapCollapsed : DEFAULT_PREFS.heatmapCollapsed,
     periodicPickerEnabled: typeof src.periodicPickerEnabled === "boolean" ? src.periodicPickerEnabled : DEFAULT_PREFS.periodicPickerEnabled,
+    effortSlider: typeof src.effortSlider === "boolean" ? src.effortSlider : DEFAULT_PREFS.effortSlider,
     vialMode: VIAL_MODES.includes(src.vialMode) ? src.vialMode : DEFAULT_PREFS.vialMode,
     codeFold: typeof src.codeFold === "boolean" ? src.codeFold : DEFAULT_PREFS.codeFold,
     turnOutline: typeof src.turnOutline === "boolean" ? src.turnOutline : DEFAULT_PREFS.turnOutline,
@@ -18253,10 +18754,28 @@ function exportSanitizedPrefs(prefs) {
   delete clean.translatorApiKey;
   return JSON.stringify({ _schema: "obsidian-prism-dsh/prefs-v1", ...clean }, null, 2);
 }
+function migratePrefs(parsed) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const out = { ...parsed };
+  const ver = Number(out._v || 1);
+  if (ver < 2) {
+    if (out.vialMode === "coexist") out.vialMode = "replace";
+    if (out.petRoster === "quad") out.petRoster = "quad-minis";
+    if (out.palette === "auto" && out.autoPair === "off") out.autoPair = "cool";
+    if (!out.convRipple) out.convRipple = "medium";
+    out._v = PREFS_SCHEMA_VERSION;
+  }
+  return out;
+}
 function loadPrefs() {
   try {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem(PREF_KEY) : null;
-    return sanitizePrefs(raw ? JSON.parse(raw) : null);
+    if (!raw) return sanitizePrefs(null);
+    const parsed = JSON.parse(raw);
+    const migrated = migratePrefs(parsed);
+    const clean = sanitizePrefs(migrated);
+    if (parsed && Number(parsed._v || 1) < PREFS_SCHEMA_VERSION) savePrefs(clean);
+    return clean;
   } catch {
     return sanitizePrefs(null);
   }
@@ -18969,6 +19488,30 @@ var DOCK_CSS = `
   box-shadow: 0 14px 36px -10px rgb(0 0 0 / 0.55);
   font-size: 12px;
 }
+.opd-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 780px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12.5px;
+}
+.opd-settings-page .opd-dock-head {
+  padding: 4px 0 10px;
+}
+.opd-settings-page .opd-dock-search-wrap {
+  padding: 0 0 8px;
+  border-bottom: 0;
+}
+.opd-settings-page .opd-dock-tabs {
+  padding: 4px 0 10px;
+  flex-wrap: wrap;
+}
+.opd-settings-page .opd-dock-body {
+  padding: 4px 0 18px;
+  overflow: visible;
+}
 `;
 var SPECIES_LABEL = {
   whale: "🐳 Whale",
@@ -19001,11 +19544,12 @@ function createPrismDock(React3) {
       }, labelFn ? labelFn(opt) : opt))
     );
   }
-  return function PrismDock2({ controller, t }) {
+  function PrismPanel({ controller, t, inline = false }) {
     const open = React3.useSyncExternalStore(controller.subscribe, () => controller.isDockOpen());
     const prefs = React3.useSyncExternalStore(controller.subscribe, () => controller.get());
     const undo = React3.useSyncExternalStore(controller.subscribe, () => controller.getUndo());
     const resolvedPalette = React3.useSyncExternalStore(controller.subscribe, () => controller.getResolvedPalette());
+    const isVisible = inline || open;
     const [activeTab, setActiveTab] = React3.useState("appearance");
     const [search, setSearch] = React3.useState("");
     const [cssDraft, setCssDraft] = React3.useState(prefs.customCss);
@@ -19033,6 +19577,7 @@ function createPrismDock(React3) {
       setCssDraft(prefs.customCss);
     }, [prefs.customCss]);
     React3.useEffect(() => {
+      if (inline) return void 0;
       const onKey = (event) => {
         if (event.altKey && event.shiftKey && event.key.toLowerCase() === "p") {
           event.preventDefault();
@@ -19059,11 +19604,11 @@ function createPrismDock(React3) {
       return () => window.removeEventListener("keydown", onKey);
     }, [controller, visibleTabs]);
     React3.useEffect(() => {
-      if (!open || activeTab !== "wallpaper") return;
+      if (!isVisible || activeTab !== "wallpaper") return;
       void listHostWallpapers().then(setWallpapers);
-    }, [open, activeTab]);
+    }, [isVisible, activeTab]);
     React3.useEffect(() => {
-      if (!open || activeTab !== "mascot") return void 0;
+      if (!isVisible || activeTab !== "mascot") return void 0;
       setBondSnap(getBondSnapshot());
       const offBus = onOpdEvent("mascot-bond", () => setBondSnap(getBondSnapshot()));
       const store = getBondStore();
@@ -19072,7 +19617,7 @@ function createPrismDock(React3) {
         offBus();
         if (typeof offStore === "function") offStore();
       };
-    }, [open, activeTab]);
+    }, [isVisible, activeTab]);
     const startResize = (event) => {
       event.preventDefault();
       const startX = event.clientX;
@@ -19102,7 +19647,7 @@ function createPrismDock(React3) {
       title: `${t("dock.title")} (Alt+Shift+P)`,
       onClick: () => controller.setDockOpen(true)
     }, t("dock.triggerLabel")) : null;
-    if (!open) {
+    if (!isVisible) {
       return h2(
         React3.Fragment,
         null,
@@ -19182,8 +19727,20 @@ function createPrismDock(React3) {
         h2(
           "div",
           { className: "opd-dock-row" },
+          h2("span", { className: "opd-dock-label" }, t("darkAura")),
+          h2(Seg, { options: DARK_AURA_LEVELS, value: prefs.darkAura, onChange: (v) => controller.update({ darkAura: v }), labelFn: (v) => t(`darkAura.${v}`) })
+        ),
+        h2(
+          "div",
+          { className: "opd-dock-row" },
           h2("span", { className: "opd-dock-label" }, t("motion")),
           h2(Seg, { options: MOTION_TIERS, value: prefs.motion, onChange: (v) => controller.update({ motion: v }), labelFn: (v) => t(`motion.${v}`) })
+        ),
+        h2(
+          "div",
+          { className: "opd-dock-row" },
+          h2("span", { className: "opd-dock-label" }, t("targetFps")),
+          h2(Seg, { options: TARGET_FPS_OPTIONS, value: prefs.targetFps, onChange: (v) => controller.update({ targetFps: v }), labelFn: (v) => v === "auto" ? t("targetFps.auto") : `${v} FPS` })
         ),
         h2(
           "div",
@@ -19204,7 +19761,30 @@ function createPrismDock(React3) {
           h2(Switch, { checked: prefs.convAura, onChange: (v) => controller.update({ convAura: v }), label: t("convAura") })
         )
       ),
-      match("bubble", "facet", "duotone", "气泡", "切面", "双色") && h2(
+      match("ripple", "hero", "conv", "字符", "波纹", "背景", "首页", "对话", "热力图") && h2(
+        "div",
+        { className: "opd-dock-section" },
+        h2("div", { className: "opd-dock-section-title" }, t("section.ripple")),
+        h2(
+          "div",
+          { className: "opd-dock-row" },
+          h2("span", { className: "opd-dock-label" }, t("heroSweep.label")),
+          h2(Switch, { checked: prefs.heroSweep, onChange: (v) => controller.update({ heroSweep: v }), label: t("heroSweep.label") })
+        ),
+        h2(
+          "div",
+          { className: "opd-dock-row" },
+          h2("span", { className: "opd-dock-label" }, t("convRipple")),
+          h2(Seg, { options: CONV_RIPPLE_LEVELS, value: prefs.convRipple, onChange: (v) => controller.update({ convRipple: v }), labelFn: (v) => t(`convRipple.${v}`) })
+        ),
+        h2(
+          "div",
+          { className: "opd-dock-row" },
+          h2("span", { className: "opd-dock-label" }, t("heatmap.setting")),
+          h2(Switch, { checked: prefs.showHeatmap, onChange: (v) => controller.update({ showHeatmap: v }), label: t("heatmap.setting") })
+        )
+      ),
+      match("bubble", "facet", "duotone", "compact", "sidebar", "composer", "气泡", "切面", "双色", "紧凑", "侧栏", "输入框") && h2(
         "div",
         { className: "opd-dock-section" },
         h2("div", { className: "opd-dock-section-title" }, t("section.accents")),
@@ -19225,6 +19805,18 @@ function createPrismDock(React3) {
           { className: "opd-dock-row" },
           h2("span", { className: "opd-dock-label" }, t("duotoneIcons")),
           h2(Switch, { checked: prefs.duotoneIcons, onChange: (v) => controller.update({ duotoneIcons: v }), label: t("duotoneIcons") })
+        ),
+        h2(
+          "div",
+          { className: "opd-dock-row" },
+          h2("span", { className: "opd-dock-label" }, t("sidebarCompact")),
+          h2(Switch, { checked: prefs.sidebarCompact, onChange: (v) => controller.update({ sidebarCompact: v }), label: t("sidebarCompact") })
+        ),
+        h2(
+          "div",
+          { className: "opd-dock-row" },
+          h2("span", { className: "opd-dock-label" }, t("composerCompact")),
+          h2(Switch, { checked: prefs.composerCompact, onChange: (v) => controller.update({ composerCompact: v }), label: t("composerCompact") })
         )
       ),
       match("font", "css", "ligature", "字体", "连字", "自定义") && h2(
@@ -19312,7 +19904,7 @@ function createPrismDock(React3) {
     const renderWorkspace = () => h2(
       React3.Fragment,
       null,
-      match("periodic", "vial", "context", "周期表", "试管", "上下文") && h2(
+      match("periodic", "vial", "context", "effort", "周期表", "试管", "上下文", "推理") && h2(
         "div",
         { className: "opd-dock-section" },
         h2("div", { className: "opd-dock-section-title" }, t("section.models")),
@@ -19322,11 +19914,16 @@ function createPrismDock(React3) {
           h2("span", { className: "opd-dock-label" }, t("periodic.enabled")),
           h2(Switch, { checked: prefs.periodicPickerEnabled, onChange: (v) => controller.update({ periodicPickerEnabled: v }), label: t("periodic.enabled") })
         ),
+        h2(
+          "div",
+          { className: "opd-dock-row" },
+          h2("span", { className: "opd-dock-label" }, t("effortSlider")),
+          h2(Switch, { checked: prefs.effortSlider, onChange: (v) => controller.update({ effortSlider: v }), label: t("effortSlider") })
+        ),
         h2("button", {
           type: "button",
           className: "opd-btn",
           onClick: () => {
-            controller.setDockOpen(false);
             controller.setPeriodicOpen(true);
           }
         }, `${t("periodic.open")} (Alt+M)`),
@@ -19337,15 +19934,21 @@ function createPrismDock(React3) {
           h2(Seg, { options: VIAL_MODES, value: prefs.vialMode, onChange: (v) => controller.update({ vialMode: v }), labelFn: (v) => t(`vial.${v}`) })
         )
       ),
-      match("hero", "ripple", "heatmap", "studio", "首页", "流体", "热力图") && h2(
+      match("hero", "ripple", "conv", "heatmap", "studio", "首页", "对话", "字符", "波纹", "流体", "热力图") && h2(
         "div",
         { className: "opd-dock-section" },
-        h2("div", { className: "opd-dock-section-title" }, t("section.home")),
+        h2("div", { className: "opd-dock-section-title" }, t("section.ripple")),
         h2(
           "div",
           { className: "opd-dock-row" },
           h2("span", { className: "opd-dock-label" }, t("heroSweep.label")),
           h2(Switch, { checked: prefs.heroSweep, onChange: (v) => controller.update({ heroSweep: v }), label: t("heroSweep.label") })
+        ),
+        h2(
+          "div",
+          { className: "opd-dock-row" },
+          h2("span", { className: "opd-dock-label" }, t("convRipple")),
+          h2(Seg, { options: CONV_RIPPLE_LEVELS, value: prefs.convRipple, onChange: (v) => controller.update({ convRipple: v }), labelFn: (v) => t(`convRipple.${v}`) })
         ),
         h2(
           "div",
@@ -19685,12 +20288,6 @@ function createPrismDock(React3) {
           { className: "opd-dock-row" },
           h2("span", { className: "opd-dock-label" }, t("batterySaver")),
           h2(Switch, { checked: prefs.batterySaver, onChange: (v) => controller.update({ batterySaver: v }), label: t("batterySaver") })
-        ),
-        h2(
-          "div",
-          { className: "opd-dock-row" },
-          h2("span", { className: "opd-dock-label" }, t("showDockTrigger")),
-          h2(Switch, { checked: prefs.showDockTrigger, onChange: (v) => controller.update({ showDockTrigger: v }), label: t("showDockTrigger") })
         )
       ),
       h2(
@@ -19752,6 +20349,74 @@ function createPrismDock(React3) {
         )
       )
     );
+    const panelInner = h2(
+      React3.Fragment,
+      null,
+      h2(
+        "div",
+        { className: "opd-dock-head" },
+        h2(
+          "div",
+          null,
+          h2("h2", { className: "opd-dock-title" }, t("title")),
+          h2("div", { className: "opd-dock-sub" }, t("desc"))
+        )
+      ),
+      h2(
+        "div",
+        { className: "opd-dock-search-wrap" },
+        h2("input", {
+          ref: searchRef,
+          type: "search",
+          className: "opd-dock-search",
+          placeholder: t("dock.search"),
+          value: search,
+          onChange: (e) => setSearch(e.target.value)
+        })
+      ),
+      h2(
+        "div",
+        { className: "opd-dock-tabs", role: "tablist" },
+        visibleTabs.map((tabId, idx) => h2(
+          "button",
+          {
+            key: tabId,
+            type: "button",
+            role: "tab",
+            className: "opd-dock-tab",
+            "aria-selected": activeTab === tabId,
+            onClick: () => setActiveTab(tabId)
+          },
+          h2("span", null, `${idx + 1}. ${t(`dock.tab.${tabId}`)}`),
+          HIDEABLE_MODULES.includes(tabId) && h2("span", {
+            className: "opd-dock-tab-hide",
+            title: "Hide tab",
+            onClick: (e) => {
+              e.stopPropagation();
+              controller.hideModule(tabId, t(`dock.tab.${tabId}`));
+            }
+          }, "×")
+        ))
+      ),
+      h2(
+        "div",
+        { className: "opd-dock-body" },
+        activeTab === "appearance" && renderAppearance(),
+        activeTab === "workspace" && renderWorkspace(),
+        activeTab === "system" && renderSystem(),
+        activeTab === "wallpaper" && renderWallpaper(),
+        activeTab === "mascot" && renderMascot(),
+        activeTab === "ai" && renderAi()
+      )
+    );
+    if (inline) {
+      return h2(
+        "div",
+        { className: "opd-settings-page", "data-opd-settings-page": "1" },
+        h2("style", { "data-opd-dock": "1" }, DOCK_CSS),
+        panelInner
+      );
+    }
     return h2(
       React3.Fragment,
       null,
@@ -19765,66 +20430,17 @@ function createPrismDock(React3) {
           style: { width: `${prefs.dockWidth}px` }
         },
         h2("div", { className: "opd-dock-resizer", onPointerDown: startResize }),
-        h2(
-          "div",
-          { className: "opd-dock-head" },
-          h2(
-            "div",
-            null,
-            h2("h2", { className: "opd-dock-title" }, t("dock.title")),
-            h2("div", { className: "opd-dock-sub" }, t("dock.subtitle"))
-          ),
-          h2("button", { type: "button", className: "opd-btn", onClick: () => controller.setDockOpen(false) }, "Esc")
-        ),
-        h2(
-          "div",
-          { className: "opd-dock-search-wrap" },
-          h2("input", {
-            ref: searchRef,
-            type: "search",
-            className: "opd-dock-search",
-            placeholder: t("dock.search"),
-            value: search,
-            onChange: (e) => setSearch(e.target.value)
-          })
-        ),
-        h2(
-          "div",
-          { className: "opd-dock-tabs", role: "tablist" },
-          visibleTabs.map((tabId, idx) => h2(
-            "button",
-            {
-              key: tabId,
-              type: "button",
-              role: "tab",
-              className: "opd-dock-tab",
-              "aria-selected": activeTab === tabId,
-              onClick: () => setActiveTab(tabId)
-            },
-            h2("span", null, `${idx + 1}. ${t(`dock.tab.${tabId}`)}`),
-            HIDEABLE_MODULES.includes(tabId) && h2("span", {
-              className: "opd-dock-tab-hide",
-              title: "Hide tab",
-              onClick: (e) => {
-                e.stopPropagation();
-                controller.hideModule(tabId, t(`dock.tab.${tabId}`));
-              }
-            }, "×")
-          ))
-        ),
-        h2(
-          "div",
-          { className: "opd-dock-body" },
-          activeTab === "appearance" && renderAppearance(),
-          activeTab === "workspace" && renderWorkspace(),
-          activeTab === "system" && renderSystem(),
-          activeTab === "wallpaper" && renderWallpaper(),
-          activeTab === "mascot" && renderMascot(),
-          activeTab === "ai" && renderAi()
-        )
+        panelInner
       ),
       undoToast
     );
+  }
+  return PrismPanel;
+}
+function createPrismSettingsPage(React3) {
+  const PrismPanel = createPrismDock(React3);
+  return function PrismSettingsPage2({ controller, t }) {
+    return React3.createElement(PrismPanel, { controller, t, inline: true });
   };
 }
 
@@ -19914,12 +20530,7 @@ function createSettingsRow(React3) {
           null,
           h2("div", { className: "opd-settings-title" }, t("title")),
           h2("div", { className: "opd-settings-desc" }, t("desc"))
-        ),
-        h2("button", {
-          type: "button",
-          className: "opd-open-dock-btn",
-          onClick: () => controller.setDockOpen(true)
-        }, `${t("openDock")} (Alt+Shift+P)`)
+        )
       ),
       h2(
         "div",
@@ -19997,6 +20608,21 @@ var COPY = {
     smoothCaret: "平滑输入光标",
     streamChoreography: "5 步流式墨迹渐显",
     convAura: "语义底缘氛围光",
+    convRipple: "对话页字符波纹",
+    "convRipple.off": "关闭",
+    "convRipple.subtle": "轻柔",
+    "convRipple.medium": "标准",
+    "convRipple.full": "满档",
+    darkAura: "深色极光浓度",
+    "darkAura.subtle": "轻柔",
+    "darkAura.balanced": "标准",
+    "darkAura.vivid": "浓郁",
+    targetFps: "目标刷新帧率",
+    "targetFps.auto": "自动",
+    sidebarCompact: "侧栏紧凑排版",
+    composerCompact: "输入框紧凑排版",
+    effortSlider: "模型推理等级滑块",
+    "section.ripple": "字符波纹与背景舞台",
     userBubbleStyle: "用户气泡风格",
     "bubble.classic": "经典",
     "bubble.prism": "棱镜切面",
@@ -20052,6 +20678,7 @@ var COPY = {
     "pet.roster": "伙伴阵容",
     "pet.roster.quad": "四宠同台",
     "pet.roster.crab": "双宠经典",
+    "pet.roster.minis": "双宠 + 迷你蟹",
     "pet.roster.quad-minis": "四宠 + 迷你蟹",
     "pet.winterDecor": "冬日圣诞装扮",
     "pet.feedDonut": "喂甜甜圈",
@@ -20063,7 +20690,7 @@ var COPY = {
     "pet.cat.direct": "直接互动",
     "pet.cat.workflow": "工作流",
     "pet.cat.ecosystem": "生态联动",
-    "heroSweep.label": "首页流体色散",
+    "heroSweep.label": "首页字符波纹",
     "heatmap.setting": "首页活跃热力图",
     "codeFold.setting": "长代码块手动折叠",
     "turnOutline.setting": "对话轮次大纲 (Alt+↑/↓)",
@@ -20245,6 +20872,21 @@ var COPY = {
     smoothCaret: "Smooth typing caret",
     streamChoreography: "5-step stream ink fade",
     convAura: "Semantic bottom aura",
+    convRipple: "Chat Matrix Ripple",
+    "convRipple.off": "Off",
+    "convRipple.subtle": "Subtle",
+    "convRipple.medium": "Medium",
+    "convRipple.full": "Full",
+    darkAura: "Dark Horizon Intensity",
+    "darkAura.subtle": "Subtle",
+    "darkAura.balanced": "Balanced",
+    "darkAura.vivid": "Vivid",
+    targetFps: "Target Refresh FPS",
+    "targetFps.auto": "Auto",
+    sidebarCompact: "Compact sidebar spacing",
+    composerCompact: "Compact composer layout",
+    effortSlider: "Reasoning effort slider",
+    "section.ripple": "Matrix Ripple & Stage",
     userBubbleStyle: "User bubble style",
     "bubble.classic": "Classic",
     "bubble.prism": "Prism facet",
@@ -20300,6 +20942,7 @@ var COPY = {
     "pet.roster": "Roster",
     "pet.roster.quad": "Quad squad",
     "pet.roster.crab": "Classic duo",
+    "pet.roster.minis": "Duo + mini crabs",
     "pet.roster.quad-minis": "Quad + mini crabs",
     "pet.winterDecor": "Winter hat & scarf",
     "pet.feedDonut": "Feed Donut",
@@ -20311,7 +20954,7 @@ var COPY = {
     "pet.cat.direct": "Direct",
     "pet.cat.workflow": "Workflow",
     "pet.cat.ecosystem": "Ecosystem",
-    "heroSweep.label": "Hero fluid dispersion",
+    "heroSweep.label": "Home Matrix Ripple",
     "heatmap.setting": "Home activity studio",
     "codeFold.setting": "Code block manual fold",
     "turnOutline.setting": "Turn outline rail (Alt+↑/↓)",
@@ -20472,9 +21115,8 @@ var MODEL_LABEL_SLOT = "conversation.input.model.label";
 var MODEL_OPTIONS_SLOT = "conversation.input.model.options";
 var HERO_FRAME_SLOT = "conversation.hero.frame";
 var SHELL_OVERLAY_SLOT = "shell.overlay";
-var INTERACTIVE_SELECTOR = 'button,a,input,textarea,select,label,[contenteditable],[role="button"],[role="checkbox"],[role="switch"],[role="tab"],[role="combobox"],[role="dialog"],[role="menu"],[role="listbox"],[data-composer-card],[data-opd-heatmap],.ag-v2-mascot-actor,.ag-v2-mini-crab-canvas,.opd-pet-overlay';
 var SettingsRow = createSettingsRow(React2);
-var PrismDock = createPrismDock(React2);
+var PrismSettingsPage = createPrismSettingsPage(React2);
 var EffortSlider = createEffortSlider(React2);
 var CrystalModelLabel = createCrystalModelLabel(React2);
 var PeriodicTrigger = createPeriodicTrigger(React2);
@@ -20491,6 +21133,9 @@ var ComposerRim = createComposerRim(React2);
 var ConvAura = createConvAura(React2);
 function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }) {
   const heroSweep = React2.useSyncExternalStore(controller.subscribe, () => controller.get().heroSweep);
+  const convRipple = React2.useSyncExternalStore(controller.subscribe, () => controller.get().convRipple);
+  const darkAura = React2.useSyncExternalStore(controller.subscribe, () => controller.get().darkAura);
+  const targetFps = React2.useSyncExternalStore(controller.subscribe, () => controller.get().targetFps);
   const showHeatmap = React2.useSyncExternalStore(controller.subscribe, () => controller.get().showHeatmap);
   const heatmapCollapsed = React2.useSyncExternalStore(controller.subscribe, () => controller.get().heatmapCollapsed);
   const convAura = React2.useSyncExternalStore(controller.subscribe, () => controller.get().convAura);
@@ -20501,52 +21146,34 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
   const radius = React2.useSyncExternalStore(controller.subscribe, () => controller.get().radius);
   const scheme = React2.useSyncExternalStore(controller.subscribe, () => controller.getColorScheme());
   const stageHandleRef = React2.useRef(null);
+  const rippleActive = !batterySaver && (hero ? heroSweep : convRipple !== "off");
   React2.useEffect(() => {
-    if (!hero || !heroSweep || batterySaver) return void 0;
+    if (!rippleActive) return void 0;
     const id = window.requestAnimationFrame?.(() => {
       stageHandleRef.current?.refreshCalmZones?.();
     });
     return () => {
       if (id) window.cancelAnimationFrame?.(id);
     };
-  }, [hero, heroSweep, showHeatmap, heatmapCollapsed, batterySaver]);
-  const onPointerEnter = React2.useCallback((event) => {
-    if (!hero || !heroSweep || batterySaver) return;
-    stageHandleRef.current?.onPointerEnter(event.clientX, event.clientY);
-  }, [hero, heroSweep, batterySaver]);
-  const onPointerMove = React2.useCallback((event) => {
-    if (!hero || !heroSweep || batterySaver) return;
-    stageHandleRef.current?.onPointerMove(event.clientX, event.clientY);
-  }, [hero, heroSweep, batterySaver]);
-  const onPointerLeave = React2.useCallback(() => {
-    if (!hero || !heroSweep || batterySaver) return;
-    stageHandleRef.current?.onPointerLeave();
-  }, [hero, heroSweep, batterySaver]);
-  const onPointerDown = React2.useCallback((event) => {
-    if (!hero || !heroSweep || batterySaver) return;
-    if (event.button !== 0) {
-      stageHandleRef.current?.onInteraction();
-      return;
-    }
-    const target = event.target;
-    if (target instanceof Element && target.closest(INTERACTIVE_SELECTOR)) {
-      stageHandleRef.current?.onInteraction();
-      return;
-    }
-    stageHandleRef.current?.onPointerDown(event.clientX, event.clientY);
-  }, [hero, heroSweep, batterySaver]);
+  }, [hero, rippleActive, showHeatmap, heatmapCollapsed]);
   return React2.createElement(
     "div",
     {
       className: "opd-hero-stage",
       "data-opd-studio": hero && showHeatmap ? "1" : void 0,
-      style: { display: "var(--opd-hero-display, contents)" },
-      onPointerEnter,
-      onPointerMove,
-      onPointerLeave,
-      onPointerDown
+      style: { display: "var(--opd-hero-display, contents)" }
     },
-    hero && heroSweep && !batterySaver ? React2.createElement(HeroSweep, { palette, accent, scheme, glass, handleRef: stageHandleRef }) : null,
+    rippleActive ? React2.createElement(HeroSweep, {
+      palette,
+      accent,
+      scheme,
+      glass,
+      mode: hero ? "home" : "conv",
+      convLevel: convRipple,
+      darkAura,
+      targetFps,
+      handleRef: stageHandleRef
+    }) : null,
     hero && showHeatmap ? React2.createElement(HeroHeatmap, {
       useSessions,
       useWorkspaces,
@@ -20595,6 +21222,7 @@ var plugin = {
       const enhancer = bindWorkbenchEnhancer();
       const drafts = bindComposerDrafts();
       const translator = bindThoughtTranslator();
+      const inlineDock = bindInlineComposerDock();
       const applyAll = () => {
         const prefs = controller.get();
         const scheme = controller.getColorScheme();
@@ -20622,6 +21250,7 @@ var plugin = {
         enhancer.dispose();
         drafts.dispose();
         translator.dispose();
+        inlineDock.dispose();
         clearVisualAccents();
         clearCustomAssets();
       };
@@ -20635,7 +21264,9 @@ var plugin = {
       );
       const disposeAmbientStyle = ctx.slots.register(
         { name: SHELL_OVERLAY_SLOT, id: "opd-ambient-style" },
-        () => React2.createElement("style", { "data-opd-ambient": "" }, AMBIENT_CSS)
+        () => React2.createElement("style", { "data-opd-ambient": "" }, `${AMBIENT_CSS}
+${VIAL_CSS}
+${GUARD_CSS}`)
       );
       const disposeWallpaper = ctx.slots.register(
         { name: SHELL_OVERLAY_SLOT, id: "opd-wallpaper" },
@@ -20644,10 +21275,6 @@ var plugin = {
       const disposePeriodicModal = ctx.slots.register(
         { name: SHELL_OVERLAY_SLOT, id: "opd-periodic-modal" },
         () => React2.createElement(PeriodicPickerModal, { ctx, controller, t })
-      );
-      const disposeDock = ctx.slots.register(
-        { name: SHELL_OVERLAY_SLOT, id: "opd-prism-dock" },
-        () => React2.createElement(PrismDock, { controller, t })
       );
       let disposeCrystalStyle;
       const syncCrystalStyle = () => {
@@ -20666,7 +21293,6 @@ var plugin = {
       return () => {
         unsub();
         disposeCrystalStyle?.();
-        disposeDock();
         disposePeriodicModal();
         disposeWallpaper();
         disposeAmbientStyle();
@@ -20708,15 +21334,31 @@ var plugin = {
     });
     ctx.slots.inject(INPUT_RIGHT_SLOT, () => ctx.slots.register(
       { name: INPUT_RIGHT_SLOT, id: "opd-periodic-trigger", order: 20, locale: LOCALE_NS },
-      () => React2.createElement(PeriodicTrigger, { controller, t })
+      (props) => React2.createElement(PeriodicTrigger, { ...props, controller, t })
     ));
-    ctx.slots.inject(MODEL_OPTIONS_SLOT, () => ctx.slots.register(
-      { name: MODEL_OPTIONS_SLOT, id: "opd-effort", order: 50, locale: LOCALE_NS },
-      (props) => React2.createElement(EffortSlider, Object.assign({}, props, {
-        ctx,
-        t: typeof props.t === "function" ? props.t : t
-      }))
-    ));
+    ctx.slots.inject(MODEL_OPTIONS_SLOT, () => {
+      let disposeEffort;
+      const syncEffort = () => {
+        if (controller.get().effortSlider) {
+          disposeEffort ??= ctx.slots.register(
+            { name: MODEL_OPTIONS_SLOT, id: "opd-effort", order: 50, locale: LOCALE_NS },
+            (props) => React2.createElement(EffortSlider, Object.assign({}, props, {
+              ctx,
+              t: typeof props.t === "function" ? props.t : t
+            }))
+          );
+        } else {
+          disposeEffort?.();
+          disposeEffort = void 0;
+        }
+      };
+      syncEffort();
+      const unsub = controller.subscribe(syncEffort);
+      return () => {
+        unsub();
+        disposeEffort?.();
+      };
+    });
     ctx.slots.inject(MODEL_LABEL_SLOT, () => {
       let unregister;
       const syncCrystal = () => {
@@ -20769,18 +21411,41 @@ var plugin = {
       { name: "settings.general.item", id: "obsidian-prism-dsh", order: 13, locale: LOCALE_NS },
       () => React2.createElement(SettingsRow, { controller, t })
     ));
+    ctx.slots.inject("settings.section", () => ctx.slots.register(
+      {
+        name: "settings.section",
+        id: "obsidian-prism-dsh",
+        order: 23,
+        locale: LOCALE_NS,
+        label() {
+          return t("title");
+        }
+      },
+      () => React2.createElement(PrismSettingsPage, { controller, t })
+    ));
+    ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register(
+      {
+        name: "plugins.bundle.config",
+        key: "obsidian-prism-dsh",
+        locale: LOCALE_NS,
+        label() {
+          return t("title");
+        }
+      },
+      () => React2.createElement(PrismSettingsPage, { controller, t })
+    ));
   }
 };
 /*!
  * Obsidian Prism ripple-core.js. Copyright (C) 2026 RMvdesi.
- * Modified for DeepSeek Harness on 2026-12-03 by Obsidian Prism for DSH contributors.
+ * Modified for DeepSeek Harness by Obsidian Prism DSH contributors.
  * SPDX-License-Identifier: GPL-3.0-only
  * https://github.com/RMvdesi/obsidian-prism
  * See LICENSE, NOTICE and THIRD_PARTY_NOTICES.md.
  */
 /*!
  * Obsidian Prism dual-mascot-rig.js. Copyright (C) 2026 RMvdesi.
- * Modified for DeepSeek Harness on 2026-12-03 by Obsidian Prism for DSH contributors.
+ * Modified for DeepSeek Harness by Obsidian Prism DSH contributors.
  * SPDX-License-Identifier: GPL-3.0-only
  * https://github.com/RMvdesi/obsidian-prism
  * See LICENSE, NOTICE and THIRD_PARTY_NOTICES.md.

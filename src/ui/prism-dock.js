@@ -3,11 +3,14 @@ import {
   AUTO_PAIR_MODES,
   BUBBLE_STYLES,
   CODE_FONTS,
+  CONV_RIPPLE_LEVELS,
+  DARK_AURA_LEVELS,
   HIDEABLE_MODULES,
   LANG_OPTIONS,
   MOTION_TIERS,
   PET_ROSTERS,
   PROCEDURAL_WORLDS,
+  TARGET_FPS_OPTIONS,
   TRANSLATOR_MODES,
   TRANSLATOR_VIEWS,
   VIAL_MODES,
@@ -327,6 +330,30 @@ const DOCK_CSS = `
   box-shadow: 0 14px 36px -10px rgb(0 0 0 / 0.55);
   font-size: 12px;
 }
+.opd-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 780px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12.5px;
+}
+.opd-settings-page .opd-dock-head {
+  padding: 4px 0 10px;
+}
+.opd-settings-page .opd-dock-search-wrap {
+  padding: 0 0 8px;
+  border-bottom: 0;
+}
+.opd-settings-page .opd-dock-tabs {
+  padding: 4px 0 10px;
+  flex-wrap: wrap;
+}
+.opd-settings-page .opd-dock-body {
+  padding: 4px 0 18px;
+  overflow: visible;
+}
 `
 
 const SPECIES_LABEL = {
@@ -362,11 +389,12 @@ export function createPrismDock(React) {
     )
   }
 
-  return function PrismDock({ controller, t }) {
+  function PrismPanel({ controller, t, inline = false }) {
     const open = React.useSyncExternalStore(controller.subscribe, () => controller.isDockOpen())
     const prefs = React.useSyncExternalStore(controller.subscribe, () => controller.get())
     const undo = React.useSyncExternalStore(controller.subscribe, () => controller.getUndo())
     const resolvedPalette = React.useSyncExternalStore(controller.subscribe, () => controller.getResolvedPalette())
+    const isVisible = inline || open
 
     const [activeTab, setActiveTab] = React.useState('appearance')
     const [search, setSearch] = React.useState('')
@@ -400,6 +428,7 @@ export function createPrismDock(React) {
 
     // Global Alt+Shift+P shortcut + Escape / 1-6 / '/' inside Dock
     React.useEffect(() => {
+      if (inline) return undefined
       const onKey = (event) => {
         if (event.altKey && event.shiftKey && event.key.toLowerCase() === 'p') {
           event.preventDefault()
@@ -428,19 +457,19 @@ export function createPrismDock(React) {
 
     // Refresh wallpapers when opening wallpaper tab
     React.useEffect(() => {
-      if (!open || activeTab !== 'wallpaper') return
+      if (!isVisible || activeTab !== 'wallpaper') return
       void listHostWallpapers().then(setWallpapers)
-    }, [open, activeTab])
+    }, [isVisible, activeTab])
 
     // Refresh mascot bond snapshot when opening mascot tab or receiving bond event
     React.useEffect(() => {
-      if (!open || activeTab !== 'mascot') return undefined
+      if (!isVisible || activeTab !== 'mascot') return undefined
       setBondSnap(getBondSnapshot())
       const offBus = onOpdEvent('mascot-bond', () => setBondSnap(getBondSnapshot()))
       const store = getBondStore()
       const offStore = store?.subscribe?.(() => setBondSnap(getBondSnapshot()))
       return () => { offBus(); if (typeof offStore === 'function') offStore() }
-    }, [open, activeTab])
+    }, [isVisible, activeTab])
 
     const startResize = (event) => {
       event.preventDefault()
@@ -477,7 +506,7 @@ export function createPrismDock(React) {
       }, t('dock.triggerLabel'))
       : null
 
-    if (!open) {
+    if (!isVisible) {
       return h(React.Fragment, null,
         h('style', { 'data-opd-dock': '1' }, DOCK_CSS),
         triggerBtn,
@@ -538,8 +567,16 @@ export function createPrismDock(React) {
           h(Seg, { options: AMBIENT_IDS, value: prefs.ambient, onChange: (v) => controller.update({ ambient: v }), labelFn: (v) => t(`ambient.${v}`) }),
         ),
         h('div', { className: 'opd-dock-row' },
+          h('span', { className: 'opd-dock-label' }, t('darkAura')),
+          h(Seg, { options: DARK_AURA_LEVELS, value: prefs.darkAura, onChange: (v) => controller.update({ darkAura: v }), labelFn: (v) => t(`darkAura.${v}`) }),
+        ),
+        h('div', { className: 'opd-dock-row' },
           h('span', { className: 'opd-dock-label' }, t('motion')),
           h(Seg, { options: MOTION_TIERS, value: prefs.motion, onChange: (v) => controller.update({ motion: v }), labelFn: (v) => t(`motion.${v}`) }),
+        ),
+        h('div', { className: 'opd-dock-row' },
+          h('span', { className: 'opd-dock-label' }, t('targetFps')),
+          h(Seg, { options: TARGET_FPS_OPTIONS, value: prefs.targetFps, onChange: (v) => controller.update({ targetFps: v }), labelFn: (v) => v === 'auto' ? t('targetFps.auto') : `${v} FPS` }),
         ),
         h('div', { className: 'opd-dock-row' },
           h('span', { className: 'opd-dock-label' }, t('smoothCaret')),
@@ -554,7 +591,23 @@ export function createPrismDock(React) {
           h(Switch, { checked: prefs.convAura, onChange: (v) => controller.update({ convAura: v }), label: t('convAura') }),
         ),
       ),
-      match('bubble', 'facet', 'duotone', '气泡', '切面', '双色') &&
+      match('ripple', 'hero', 'conv', '字符', '波纹', '背景', '首页', '对话', '热力图') &&
+      h('div', { className: 'opd-dock-section' },
+        h('div', { className: 'opd-dock-section-title' }, t('section.ripple')),
+        h('div', { className: 'opd-dock-row' },
+          h('span', { className: 'opd-dock-label' }, t('heroSweep.label')),
+          h(Switch, { checked: prefs.heroSweep, onChange: (v) => controller.update({ heroSweep: v }), label: t('heroSweep.label') }),
+        ),
+        h('div', { className: 'opd-dock-row' },
+          h('span', { className: 'opd-dock-label' }, t('convRipple')),
+          h(Seg, { options: CONV_RIPPLE_LEVELS, value: prefs.convRipple, onChange: (v) => controller.update({ convRipple: v }), labelFn: (v) => t(`convRipple.${v}`) }),
+        ),
+        h('div', { className: 'opd-dock-row' },
+          h('span', { className: 'opd-dock-label' }, t('heatmap.setting')),
+          h(Switch, { checked: prefs.showHeatmap, onChange: (v) => controller.update({ showHeatmap: v }), label: t('heatmap.setting') }),
+        ),
+      ),
+      match('bubble', 'facet', 'duotone', 'compact', 'sidebar', 'composer', '气泡', '切面', '双色', '紧凑', '侧栏', '输入框') &&
       h('div', { className: 'opd-dock-section' },
         h('div', { className: 'opd-dock-section-title' }, t('section.accents')),
         h('div', { className: 'opd-dock-row' },
@@ -568,6 +621,14 @@ export function createPrismDock(React) {
         h('div', { className: 'opd-dock-row' },
           h('span', { className: 'opd-dock-label' }, t('duotoneIcons')),
           h(Switch, { checked: prefs.duotoneIcons, onChange: (v) => controller.update({ duotoneIcons: v }), label: t('duotoneIcons') }),
+        ),
+        h('div', { className: 'opd-dock-row' },
+          h('span', { className: 'opd-dock-label' }, t('sidebarCompact')),
+          h(Switch, { checked: prefs.sidebarCompact, onChange: (v) => controller.update({ sidebarCompact: v }), label: t('sidebarCompact') }),
+        ),
+        h('div', { className: 'opd-dock-row' },
+          h('span', { className: 'opd-dock-label' }, t('composerCompact')),
+          h(Switch, { checked: prefs.composerCompact, onChange: (v) => controller.update({ composerCompact: v }), label: t('composerCompact') }),
         ),
       ),
       match('font', 'css', 'ligature', '字体', '连字', '自定义') &&
@@ -643,29 +704,37 @@ export function createPrismDock(React) {
     )
 
     const renderWorkspace = () => h(React.Fragment, null,
-      match('periodic', 'vial', 'context', '周期表', '试管', '上下文') &&
+      match('periodic', 'vial', 'context', 'effort', '周期表', '试管', '上下文', '推理') &&
       h('div', { className: 'opd-dock-section' },
         h('div', { className: 'opd-dock-section-title' }, t('section.models')),
         h('div', { className: 'opd-dock-row' },
           h('span', { className: 'opd-dock-label' }, t('periodic.enabled')),
           h(Switch, { checked: prefs.periodicPickerEnabled, onChange: (v) => controller.update({ periodicPickerEnabled: v }), label: t('periodic.enabled') }),
         ),
+        h('div', { className: 'opd-dock-row' },
+          h('span', { className: 'opd-dock-label' }, t('effortSlider')),
+          h(Switch, { checked: prefs.effortSlider, onChange: (v) => controller.update({ effortSlider: v }), label: t('effortSlider') }),
+        ),
         h('button', {
           type: 'button',
           className: 'opd-btn',
-          onClick: () => { controller.setDockOpen(false); controller.setPeriodicOpen(true) },
+          onClick: () => { controller.setPeriodicOpen(true) },
         }, `${t('periodic.open')} (Alt+M)`),
         h('div', { className: 'opd-dock-row' },
           h('span', { className: 'opd-dock-label' }, t('vial.mode')),
           h(Seg, { options: VIAL_MODES, value: prefs.vialMode, onChange: (v) => controller.update({ vialMode: v }), labelFn: (v) => t(`vial.${v}`) }),
         ),
       ),
-      match('hero', 'ripple', 'heatmap', 'studio', '首页', '流体', '热力图') &&
+      match('hero', 'ripple', 'conv', 'heatmap', 'studio', '首页', '对话', '字符', '波纹', '流体', '热力图') &&
       h('div', { className: 'opd-dock-section' },
-        h('div', { className: 'opd-dock-section-title' }, t('section.home')),
+        h('div', { className: 'opd-dock-section-title' }, t('section.ripple')),
         h('div', { className: 'opd-dock-row' },
           h('span', { className: 'opd-dock-label' }, t('heroSweep.label')),
           h(Switch, { checked: prefs.heroSweep, onChange: (v) => controller.update({ heroSweep: v }), label: t('heroSweep.label') }),
+        ),
+        h('div', { className: 'opd-dock-row' },
+          h('span', { className: 'opd-dock-label' }, t('convRipple')),
+          h(Seg, { options: CONV_RIPPLE_LEVELS, value: prefs.convRipple, onChange: (v) => controller.update({ convRipple: v }), labelFn: (v) => t(`convRipple.${v}`) }),
         ),
         h('div', { className: 'opd-dock-row' },
           h('span', { className: 'opd-dock-label' }, t('heatmap.setting')),
@@ -926,10 +995,6 @@ export function createPrismDock(React) {
           h('span', { className: 'opd-dock-label' }, t('batterySaver')),
           h(Switch, { checked: prefs.batterySaver, onChange: v => controller.update({ batterySaver: v }), label: t('batterySaver') }),
         ),
-        h('div', { className: 'opd-dock-row' },
-          h('span', { className: 'opd-dock-label' }, t('showDockTrigger')),
-          h(Switch, { checked: prefs.showDockTrigger, onChange: v => controller.update({ showDockTrigger: v }), label: t('showDockTrigger') }),
-        ),
       ),
       h('div', { className: 'opd-dock-section' },
         h('div', { className: 'opd-dock-section-title' }, t('section.config')),
@@ -980,6 +1045,60 @@ export function createPrismDock(React) {
       ),
     )
 
+    const panelInner = h(React.Fragment, null,
+      h('div', { className: 'opd-dock-head' },
+        h('div', null,
+          h('h2', { className: 'opd-dock-title' }, t('title')),
+          h('div', { className: 'opd-dock-sub' }, t('desc')),
+        ),
+      ),
+      h('div', { className: 'opd-dock-search-wrap' },
+        h('input', {
+          ref: searchRef,
+          type: 'search',
+          className: 'opd-dock-search',
+          placeholder: t('dock.search'),
+          value: search,
+          onChange: e => setSearch(e.target.value),
+        }),
+      ),
+      h('div', { className: 'opd-dock-tabs', role: 'tablist' },
+        visibleTabs.map((tabId, idx) => h('button', {
+          key: tabId,
+          type: 'button',
+          role: 'tab',
+          className: 'opd-dock-tab',
+          'aria-selected': activeTab === tabId,
+          onClick: () => setActiveTab(tabId),
+        },
+          h('span', null, `${idx + 1}. ${t(`dock.tab.${tabId}`)}`),
+          HIDEABLE_MODULES.includes(tabId) && h('span', {
+            className: 'opd-dock-tab-hide',
+            title: 'Hide tab',
+            onClick: (e) => {
+              e.stopPropagation()
+              controller.hideModule(tabId, t(`dock.tab.${tabId}`))
+            },
+          }, '×'),
+        )),
+      ),
+      h('div', { className: 'opd-dock-body' },
+        activeTab === 'appearance' && renderAppearance(),
+        activeTab === 'workspace' && renderWorkspace(),
+        activeTab === 'system' && renderSystem(),
+        activeTab === 'wallpaper' && renderWallpaper(),
+        activeTab === 'mascot' && renderMascot(),
+        activeTab === 'ai' && renderAi(),
+      ),
+    )
+
+    if (inline) {
+      return h('div', { className: 'opd-settings-page', 'data-opd-settings-page': '1' },
+        h('style', { 'data-opd-dock': '1' }, DOCK_CSS),
+        panelInner,
+      )
+    }
+
     return h(React.Fragment, null,
       h('style', { 'data-opd-dock': '1' }, DOCK_CSS),
       h('aside', {
@@ -989,53 +1108,18 @@ export function createPrismDock(React) {
         style: { width: `${prefs.dockWidth}px` },
       },
         h('div', { className: 'opd-dock-resizer', onPointerDown: startResize }),
-        h('div', { className: 'opd-dock-head' },
-          h('div', null,
-            h('h2', { className: 'opd-dock-title' }, t('dock.title')),
-            h('div', { className: 'opd-dock-sub' }, t('dock.subtitle')),
-          ),
-          h('button', { type: 'button', className: 'opd-btn', onClick: () => controller.setDockOpen(false) }, 'Esc'),
-        ),
-        h('div', { className: 'opd-dock-search-wrap' },
-          h('input', {
-            ref: searchRef,
-            type: 'search',
-            className: 'opd-dock-search',
-            placeholder: t('dock.search'),
-            value: search,
-            onChange: e => setSearch(e.target.value),
-          }),
-        ),
-        h('div', { className: 'opd-dock-tabs', role: 'tablist' },
-          visibleTabs.map((tabId, idx) => h('button', {
-            key: tabId,
-            type: 'button',
-            role: 'tab',
-            className: 'opd-dock-tab',
-            'aria-selected': activeTab === tabId,
-            onClick: () => setActiveTab(tabId),
-          },
-            h('span', null, `${idx + 1}. ${t(`dock.tab.${tabId}`)}`),
-            HIDEABLE_MODULES.includes(tabId) && h('span', {
-              className: 'opd-dock-tab-hide',
-              title: 'Hide tab',
-              onClick: (e) => {
-                e.stopPropagation()
-                controller.hideModule(tabId, t(`dock.tab.${tabId}`))
-              },
-            }, '×'),
-          )),
-        ),
-        h('div', { className: 'opd-dock-body' },
-          activeTab === 'appearance' && renderAppearance(),
-          activeTab === 'workspace' && renderWorkspace(),
-          activeTab === 'system' && renderSystem(),
-          activeTab === 'wallpaper' && renderWallpaper(),
-          activeTab === 'mascot' && renderMascot(),
-          activeTab === 'ai' && renderAi(),
-        ),
+        panelInner,
       ),
       undoToast,
     )
+  }
+
+  return PrismPanel
+}
+
+export function createPrismSettingsPage(React) {
+  const PrismPanel = createPrismDock(React)
+  return function PrismSettingsPage({ controller, t }) {
+    return React.createElement(PrismPanel, { controller, t, inline: true })
   }
 }

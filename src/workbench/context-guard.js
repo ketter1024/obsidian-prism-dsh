@@ -3,17 +3,20 @@
  * Stays silent below threshold; renders a compact alert pill with one-click /compact insert when high.
  */
 
-const GUARD_CSS = `
+export const GUARD_CSS = `
 .opd-context-guard {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 9px;
+  gap: 4px;
+  height: 20px;
+  line-height: 1;
+  padding: 0 7px;
   border-radius: 999px;
   corner-shape: round;
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   border: 1px solid color-mix(in srgb, var(--opd-guard-color) 52%, transparent);
   background: color-mix(in srgb, var(--opd-guard-color) 16%, var(--dsw-alias-bg-layer-1));
   color: var(--opd-guard-color);
@@ -61,15 +64,12 @@ export function createContextGuard(React) {
     const severe = pct >= 90
     const color = severe ? 'var(--dsw-alias-state-error-primary, #f0616a)' : 'var(--dsw-alias-state-warn-primary, #e3a63f)'
 
-    return h(React.Fragment, null,
-      h('style', { 'data-opd-guard': '1' }, GUARD_CSS),
-      h('button', {
-        type: 'button',
-        className: 'opd-context-guard',
-        style: { '--opd-guard-color': color },
-        title: t('contextGuard.insert'),
-        onClick: insertCompactIntoComposer,
-      }, `⚠ ${pct}% · /compact`),
-    )
+    return h('button', {
+      type: 'button',
+      className: 'opd-context-guard',
+      style: { '--opd-guard-color': color },
+      title: t('contextGuard.insert'),
+      onClick: insertCompactIntoComposer,
+    }, `⚠ ${pct}% · /compact`)
   }
 }

@@ -302,12 +302,14 @@ test('built client.js loads, enforces 73 tokens, guards light hovercards, resist
   const setsAfterBoot = rt.getThemeSetCount()
   assert.ok(setsAfterBoot <= 3, `Possible theme/change recursion loop (${setsAfterBoot} calls)`)
 
-  // Verify core slots mounted (including coexist vial + Prism Dock + Periodic Modal + Wallpaper)
+  // Verify core slots mounted (default replace vial + Settings Section + Plugin Config + Periodic Modal + Wallpaper; Prism Dock removed)
   const slotKeys = [...rt.slotEntries.keys()]
-  assert.ok(slotKeys.some(k => k.includes('opd-prism-dock')), 'Prism Dock slot missing')
+  assert.equal(slotKeys.some(k => k.includes('opd-prism-dock')), false, 'Prism Dock should be removed')
   assert.ok(slotKeys.some(k => k.includes('opd-periodic-modal')), 'Periodic modal slot missing')
   assert.ok(slotKeys.some(k => k.includes('opd-wallpaper')), 'Wallpaper slot missing')
-  assert.ok(slotKeys.some(k => k.includes('opd-context-vial')), 'Coexist context vial missing')
+  assert.ok(slotKeys.some(k => k === 'conversation.composer.dock|usage|-1'), 'Default replace context vial must shadow native usage at priority -1')
+  assert.ok(slotKeys.some(k => k.includes('settings.section|obsidian-prism-dsh')), 'Dedicated settings.section slot missing')
+  assert.ok(slotKeys.some(k => k.includes('plugins.bundle.config')), 'Plugin config slot missing')
   assert.ok(slotKeys.some(k => k.includes('opd-effort')), 'Effort slider missing')
   assert.ok(slotKeys.some(k => k.includes('opd-hero-stage')), 'Hero stage missing')
 

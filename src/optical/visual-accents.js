@@ -5,7 +5,9 @@ export function buildVisualAccentsCss(prefs, scheme) {
   const bubble = prefs?.userBubbleStyle || 'classic'
   const faceted = Boolean(prefs?.facetedCards)
   const duotone = Boolean(prefs?.duotoneIcons)
-  if (bubble === 'classic' && !faceted && !duotone) return ''
+  const sidebarCompact = Boolean(prefs?.sidebarCompact)
+  const composerCompact = Boolean(prefs?.composerCompact)
+  if (bubble === 'classic' && !faceted && !duotone && !sidebarCompact && !composerCompact) return ''
 
   const isLight = scheme === 'light'
   const rules = []
@@ -52,6 +54,25 @@ export function buildVisualAccentsCss(prefs, scheme) {
       '[data-conversation-region="chat"] [data-status="error"], [data-conversation-region="chat"] [data-state="error"] {'
         + 'color: var(--dsw-alias-state-error-primary);'
         + 'filter: drop-shadow(0 0 4px color-mix(in srgb, var(--dsw-alias-state-error-primary) 28%, transparent));'
+        + '}',
+    )
+  }
+
+  if (sidebarCompact) {
+    rules.push(
+      ':is([data-sidebar-list-area],[data-sidebar-scrollport]) [role="treeitem"] {'
+        + 'min-height: 28px; padding-top: 3px; padding-bottom: 3px; font-size: 12.5px;'
+        + '}',
+    )
+  }
+
+  if (composerCompact) {
+    rules.push(
+      '[data-conversation-region="chat"] [data-composer-card] {'
+        + 'padding-top: 8px; padding-bottom: 7px; gap: 6px;'
+        + '}',
+      '[data-conversation-region="chat"] [data-composer-card] textarea {'
+        + 'min-height: 32px;'
         + '}',
     )
   }

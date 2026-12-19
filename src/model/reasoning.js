@@ -1,4 +1,5 @@
 import { emitOpdEvent } from '../core/bus.js'
+import { setPeriodicSessionId } from './periodic-picker.js'
 
 const THUMB_INSET = 15
 // Mirror DSH 0.3+ ModelSelect.tsx: hide 'off' on DeepSeek official providers unless it is the model default.
@@ -439,6 +440,7 @@ export function createEffortSlider(React) {
         onClick: (event) => {
           event.preventDefault()
           event.stopPropagation()
+          if (sessionId !== undefined) setPeriodicSessionId(sessionId)
           emitOpdEvent('periodic-open', true)
         },
       },
