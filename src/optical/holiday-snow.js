@@ -51,7 +51,7 @@ export function createHolidaySnow(React) {
       if (!ctx) return undefined
 
       const chatEl = canvas.closest('[data-conversation-region="chat"]')
-      if (chatEl?.getAttribute('data-conversation-variant') === 'embedded') return undefined
+      if (chatEl?.getAttribute('data-conversation-variant') === 'embedded' || canvas.closest('[data-better-sidechat-phase]')) return undefined
 
       const reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
       let disposed = false

@@ -40,8 +40,11 @@ const DOCK_CSS = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
+  align-self: center;
   width: 28px;
   height: 28px;
+  min-width: 28px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 7px;

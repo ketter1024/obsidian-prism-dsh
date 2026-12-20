@@ -202,6 +202,13 @@ export function bindInlineComposerDock() {
   }
 
   const syncSeat = (seatEl) => {
+    if (
+      seatEl.closest('[data-better-sidechat-phase]') ||
+      seatEl.closest('[data-conversation-region="chat"]')?.getAttribute('data-conversation-variant') === 'embedded'
+    ) {
+      clearEntry(seatEl)
+      return
+    }
     const card = seatEl.querySelector('[data-composer-card]')
     const dockEl = seatEl.querySelector('[data-slot="conversation.composer.dock"]')
     if (!card || !dockEl || !dockEl.isConnected || dockEl.childElementCount === 0) {
@@ -219,13 +226,13 @@ export function bindInlineComposerDock() {
       clearEntry(seatEl)
       return
     }
-    const prev = activeMap.get(seatEl)
-    const quickSig = `${Math.round(cr.left)}|${Math.round(cr.top)}|${Math.round(cr.width)}|${Math.round(cr.height)}|${dockEl.childElementCount}`
-    if (prev && prev.dockRow === dockRow && prev.hostEl === hostEl && prev.sig === quickSig) {
-      return
-    }
-
-    const anchor = card.querySelector('[data-slot="conversation.input.right"], [data-slot="conversation.input.model"], button')
+    // Explicit priority lookup so upstream/plugin buttons in conversation.input.dock (e.g. dsh-cost-meter qstrip)
+    // never hijack rowEl ahead of the bottom composer toolbar.
+    const anchor =
+      card.querySelector('[data-slot="conversation.input.right"]') ||
+      card.querySelector('[data-slot="conversation.input.model"]') ||
+      card.querySelector('[data-slot="conversation.input.left"]') ||
+      card.querySelector('button')
     let rowEl = anchor
     while (rowEl && rowEl.parentElement && rowEl.parentElement !== card) {
       rowEl = rowEl.parentElement
@@ -233,6 +240,13 @@ export function bindInlineComposerDock() {
     if (!rowEl || rowEl.tagName === 'TEXTAREA') rowEl = card.lastElementChild
     if (!rowEl || rowEl === card) {
       clearEntry(seatEl)
+      return
+    }
+    const rowCtrlCount = rowEl.querySelectorAll('button, [role="button"], [role="combobox"], a').length
+    const dockTextLen = (dockEl.textContent || '').trim().length
+    const prev = activeMap.get(seatEl)
+    const quickSig = `${Math.round(cr.left)}|${Math.round(cr.top)}|${Math.round(cr.width)}|${Math.round(cr.height)}|${dockEl.childElementCount}|${dockTextLen}|${rowCtrlCount}`
+    if (prev && prev.dockRow === dockRow && prev.hostEl === hostEl && prev.sig === quickSig) {
       return
     }
     const rr = rowEl.getBoundingClientRect()
@@ -278,8 +292,9 @@ export function bindInlineComposerDock() {
     const leftOffset = Math.round(cr.left - hostRect.left + leftPad)
 
     const wasVialOnly = dockRow.getAttribute('data-opd-dock-mode') === 'vial-only'
+    const dockContentChanged = prev && (prev.dockTextLen !== dockTextLen || prev.dockChildCount !== dockEl.childElementCount)
     let fullWidth = prev?.fullWidth || 0
-    if (!wasVialOnly || fullWidth === 0) {
+    if (!wasVialOnly || fullWidth === 0 || dockContentChanged) {
       const measured = measureDockNaturalWidth(dockEl)
       if (measured > 0) fullWidth = measured
     }
@@ -291,7 +306,14 @@ export function bindInlineComposerDock() {
     dockRow.style.setProperty('--opd-dock-left', `${leftOffset}px`)
     dockRow.style.setProperty('--opd-dock-top', `${topOffset}px`)
     dockRow.style.setProperty('--opd-dock-width', `${Math.floor(freeSpan)}px`)
-    activeMap.set(seatEl, { dockRow, hostEl, fullWidth, sig: quickSig })
+    activeMap.set(seatEl, {
+      dockRow,
+      hostEl,
+      fullWidth,
+      dockTextLen,
+      dockChildCount: dockEl.childElementCount,
+      sig: quickSig,
+    })
   }
 
   const refreshObservers = (seats) => {

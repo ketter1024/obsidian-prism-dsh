@@ -11437,7 +11437,7 @@ function createHolidaySnow(React3) {
       const ctx = canvas.getContext("2d");
       if (!ctx) return void 0;
       const chatEl = canvas.closest('[data-conversation-region="chat"]');
-      if (chatEl?.getAttribute("data-conversation-variant") === "embedded") return void 0;
+      if (chatEl?.getAttribute("data-conversation-variant") === "embedded" || canvas.closest("[data-better-sidechat-phase]")) return void 0;
       const reducedMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       let disposed = false;
       let raf = 0;
@@ -13712,6 +13712,10 @@ function bindInlineComposerDock() {
     return count > 0 ? Math.ceil(total + Math.max(0, count - 1) * 10) : 0;
   };
   const syncSeat = (seatEl) => {
+    if (seatEl.closest("[data-better-sidechat-phase]") || seatEl.closest('[data-conversation-region="chat"]')?.getAttribute("data-conversation-variant") === "embedded") {
+      clearEntry(seatEl);
+      return;
+    }
     const card = seatEl.querySelector("[data-composer-card]");
     const dockEl = seatEl.querySelector('[data-slot="conversation.composer.dock"]');
     if (!card || !dockEl || !dockEl.isConnected || dockEl.childElementCount === 0) {
@@ -13729,12 +13733,7 @@ function bindInlineComposerDock() {
       clearEntry(seatEl);
       return;
     }
-    const prev = activeMap.get(seatEl);
-    const quickSig = `${Math.round(cr.left)}|${Math.round(cr.top)}|${Math.round(cr.width)}|${Math.round(cr.height)}|${dockEl.childElementCount}`;
-    if (prev && prev.dockRow === dockRow && prev.hostEl === hostEl && prev.sig === quickSig) {
-      return;
-    }
-    const anchor = card.querySelector('[data-slot="conversation.input.right"], [data-slot="conversation.input.model"], button');
+    const anchor = card.querySelector('[data-slot="conversation.input.right"]') || card.querySelector('[data-slot="conversation.input.model"]') || card.querySelector('[data-slot="conversation.input.left"]') || card.querySelector("button");
     let rowEl = anchor;
     while (rowEl && rowEl.parentElement && rowEl.parentElement !== card) {
       rowEl = rowEl.parentElement;
@@ -13742,6 +13741,13 @@ function bindInlineComposerDock() {
     if (!rowEl || rowEl.tagName === "TEXTAREA") rowEl = card.lastElementChild;
     if (!rowEl || rowEl === card) {
       clearEntry(seatEl);
+      return;
+    }
+    const rowCtrlCount = rowEl.querySelectorAll('button, [role="button"], [role="combobox"], a').length;
+    const dockTextLen = (dockEl.textContent || "").trim().length;
+    const prev = activeMap.get(seatEl);
+    const quickSig = `${Math.round(cr.left)}|${Math.round(cr.top)}|${Math.round(cr.width)}|${Math.round(cr.height)}|${dockEl.childElementCount}|${dockTextLen}|${rowCtrlCount}`;
+    if (prev && prev.dockRow === dockRow && prev.hostEl === hostEl && prev.sig === quickSig) {
       return;
     }
     const rr = rowEl.getBoundingClientRect();
@@ -13784,8 +13790,9 @@ function bindInlineComposerDock() {
     const topOffset = Math.round(targetCenterY - hostRect.top - dockHeight / 2);
     const leftOffset = Math.round(cr.left - hostRect.left + leftPad);
     const wasVialOnly = dockRow.getAttribute("data-opd-dock-mode") === "vial-only";
+    const dockContentChanged = prev && (prev.dockTextLen !== dockTextLen || prev.dockChildCount !== dockEl.childElementCount);
     let fullWidth = prev?.fullWidth || 0;
-    if (!wasVialOnly || fullWidth === 0) {
+    if (!wasVialOnly || fullWidth === 0 || dockContentChanged) {
       const measured = measureDockNaturalWidth(dockEl);
       if (measured > 0) fullWidth = measured;
     }
@@ -13796,7 +13803,14 @@ function bindInlineComposerDock() {
     dockRow.style.setProperty("--opd-dock-left", `${leftOffset}px`);
     dockRow.style.setProperty("--opd-dock-top", `${topOffset}px`);
     dockRow.style.setProperty("--opd-dock-width", `${Math.floor(freeSpan)}px`);
-    activeMap.set(seatEl, { dockRow, hostEl, fullWidth, sig: quickSig });
+    activeMap.set(seatEl, {
+      dockRow,
+      hostEl,
+      fullWidth,
+      dockTextLen,
+      dockChildCount: dockEl.childElementCount,
+      sig: quickSig
+    });
   };
   const refreshObservers = (seats) => {
     if (!ro) return;
@@ -17022,7 +17036,7 @@ function createComposerMascotOverlay(React3) {
       const hostEl = stageRef.current;
       if (!overlayEl || !hostEl || typeof import_dual_mascot_rig.default?.mountDualMascotStage !== "function") return void 0;
       const chatEl = overlayEl.closest('[data-conversation-region="chat"]');
-      if (chatEl?.getAttribute("data-conversation-variant") === "embedded") return void 0;
+      if (chatEl?.getAttribute("data-conversation-variant") === "embedded" || overlayEl.closest("[data-better-sidechat-phase]")) return void 0;
       let disposed = false;
       let syncRaf = 0;
       let trackUntil = 0;
@@ -19600,8 +19614,11 @@ var DOCK_CSS = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
+  align-self: center;
   width: 28px;
   height: 28px;
+  min-width: 28px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 7px;

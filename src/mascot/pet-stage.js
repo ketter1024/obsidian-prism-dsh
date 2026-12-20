@@ -374,8 +374,8 @@ export function createComposerMascotOverlay(React) {
       if (!overlayEl || !hostEl || typeof mascotRig?.mountDualMascotStage !== 'function') return undefined
 
       const chatEl = overlayEl.closest('[data-conversation-region="chat"]')
-      // DSH 0.3+ 可在侧栏/分屏中复用 conversation.content（variant="embedded"）；像素伙伴仅挂载在主对话区。
-      if (chatEl?.getAttribute('data-conversation-variant') === 'embedded') return undefined
+      // DSH 0.3+ / Better Sidebar 可在侧栏/分屏中复用 conversation.content（variant="embedded" / Sidechat）；像素伙伴仅挂载在主对话区。
+      if (chatEl?.getAttribute('data-conversation-variant') === 'embedded' || overlayEl.closest('[data-better-sidechat-phase]')) return undefined
       let disposed = false
       let syncRaf = 0
       let trackUntil = 0
