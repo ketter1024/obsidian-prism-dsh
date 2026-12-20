@@ -200,6 +200,7 @@ export function buildGlassCss(theme, level) {
       + `-webkit-backdrop-filter:${material.cardBlur};backdrop-filter:${material.cardBlur};`
       + `box-shadow:inset 0 1px 0 0 ${innerTop},inset 0 -1px 0 0 ${optics.innerBottom},var(--dsw-elevation-soft),${depthShadow};`
       + 'transition:box-shadow 260ms ease}',
+    'html[data-opd-resizing="1"] [data-conversation-region="chat"] [data-composer-card]{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}',
     '[data-conversation-region="chat"] [data-composer-card]::before{'
       + 'content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;'
       + `background:linear-gradient(180deg,${rimTop} 0%,${optics.rimMid} 42%,${optics.rimBottom} 100%);`

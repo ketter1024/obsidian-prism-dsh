@@ -927,6 +927,11 @@ export function createComposerRim(React) {
         mo.observe(chatEl, { attributes: true, attributeFilter: ['data-content-phase'] })
       }
 
+      const LAYOUT_PROPS = new Set(['width', 'flex-basis', 'margin-left', 'margin-right', 'left', 'right', 'grid-template-columns'])
+      const onLayoutTransition = (event) => {
+        if (LAYOUT_PROPS.has(event?.propertyName)) onLayout()
+      }
+
       window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true })
       document.documentElement.addEventListener('pointerleave', onLeave)
       window.addEventListener('blur', onBlur)
@@ -934,8 +939,7 @@ export function createComposerRim(React) {
       document.addEventListener('visibilitychange', onVis)
       window.addEventListener('resize', onLayout, { passive: true })
       window.addEventListener('scroll', onLayout, { passive: true, capture: true })
-      document.addEventListener('transitionrun', onLayout, true)
-      document.addEventListener('transitionend', onLayout, true)
+      document.addEventListener('transitionend', onLayoutTransition, true)
 
       return () => {
         disposed = true
@@ -951,8 +955,7 @@ export function createComposerRim(React) {
         document.removeEventListener('visibilitychange', onVis)
         window.removeEventListener('resize', onLayout)
         window.removeEventListener('scroll', onLayout, true)
-        document.removeEventListener('transitionrun', onLayout, true)
-        document.removeEventListener('transitionend', onLayout, true)
+        document.removeEventListener('transitionend', onLayoutTransition, true)
         emitRimLight(null)
         hideFrameAndShrink()
       }

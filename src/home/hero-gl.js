@@ -124,6 +124,8 @@ function attachHeroRipple(stage, initialOptions) {
   let disposed = false
   let visible = true
   let winBlurred = false
+  let resizing = false
+  let resizeTimer = 0
   let mode = initialOptions.mode || 'home'
   let convLevel = initialOptions.convLevel || 'medium'
   let convAuraEnabled = initialOptions.convAura !== false
@@ -322,7 +324,7 @@ function attachHeroRipple(stage, initialOptions) {
   }
 
   function canRun() {
-    return !disposed && !doc.hidden && visible && !winBlurred && !isReducedMotion()
+    return !disposed && !doc.hidden && visible && !winBlurred && !resizing && !isReducedMotion()
   }
 
   function buildFieldPalette(now) {
@@ -677,11 +679,24 @@ function attachHeroRipple(stage, initialOptions) {
     if (rafId === 0) drawOneFrame(performance.now(), isReducedMotion())
   }
 
-  const resizeObserver = new ResizeObserver(() => {
-    layout(false)
-    if (canRun()) wake(true)
-    else if (!doc.hidden && visible) drawOneFrame(performance.now(), true)
-  })
+  const onResizeDebounced = () => {
+    if (disposed) return
+    resizing = true
+    doc.documentElement?.setAttribute?.('data-opd-resizing', '1')
+    stopLoop('idle')
+    if (resizeTimer) win.clearTimeout(resizeTimer)
+    resizeTimer = win.setTimeout(() => {
+      resizeTimer = 0
+      resizing = false
+      doc.documentElement?.removeAttribute?.('data-opd-resizing')
+      if (disposed) return
+      layout(false)
+      if (canRun()) wake(true)
+      else if (!doc.hidden && visible) drawOneFrame(performance.now(), true)
+    }, 150)
+  }
+
+  const resizeObserver = new ResizeObserver(onResizeDebounced)
   const visibilityObserver = new IntersectionObserver(([entry]) => {
     visible = entry?.isIntersecting ?? true
     onVisibilityChange()
@@ -785,6 +800,9 @@ function attachHeroRipple(stage, initialOptions) {
     },
     dispose() {
       disposed = true
+      resizing = false
+      if (resizeTimer) { win.clearTimeout(resizeTimer); resizeTimer = 0 }
+      doc.documentElement?.removeAttribute?.('data-opd-resizing')
       stopLoop('idle')
       resizeObserver.disconnect()
       visibilityObserver.disconnect()

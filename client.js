@@ -11333,6 +11333,10 @@ function createComposerRim(React3) {
         mo = new MutationObserver(onLayout);
         mo.observe(chatEl, { attributes: true, attributeFilter: ["data-content-phase"] });
       }
+      const LAYOUT_PROPS = /* @__PURE__ */ new Set(["width", "flex-basis", "margin-left", "margin-right", "left", "right", "grid-template-columns"]);
+      const onLayoutTransition = (event) => {
+        if (LAYOUT_PROPS.has(event?.propertyName)) onLayout();
+      };
       window.addEventListener("pointermove", onPointerMove, { passive: true, capture: true });
       document.documentElement.addEventListener("pointerleave", onLeave);
       window.addEventListener("blur", onBlur);
@@ -11340,8 +11344,7 @@ function createComposerRim(React3) {
       document.addEventListener("visibilitychange", onVis);
       window.addEventListener("resize", onLayout, { passive: true });
       window.addEventListener("scroll", onLayout, { passive: true, capture: true });
-      document.addEventListener("transitionrun", onLayout, true);
-      document.addEventListener("transitionend", onLayout, true);
+      document.addEventListener("transitionend", onLayoutTransition, true);
       return () => {
         disposed = true;
         refreshRef.current = null;
@@ -11356,8 +11359,7 @@ function createComposerRim(React3) {
         document.removeEventListener("visibilitychange", onVis);
         window.removeEventListener("resize", onLayout);
         window.removeEventListener("scroll", onLayout, true);
-        document.removeEventListener("transitionrun", onLayout, true);
-        document.removeEventListener("transitionend", onLayout, true);
+        document.removeEventListener("transitionend", onLayoutTransition, true);
         emitRimLight(null);
         hideFrameAndShrink();
       };
@@ -13447,7 +13449,7 @@ function bindInlineComposerDock() {
   }
   let disposed = false;
   let raf = 0;
-  let trackUntil = 0;
+  let mutTimer = 0;
   const activeMap = /* @__PURE__ */ new Map();
   const observedEls = /* @__PURE__ */ new Set();
   const resolveDockRow = (seatEl, dockEl, card) => {
@@ -13499,6 +13501,11 @@ function bindInlineComposerDock() {
       clearEntry(seatEl);
       return;
     }
+    const prev = activeMap.get(seatEl);
+    const quickSig = `${Math.round(cr.left)}|${Math.round(cr.top)}|${Math.round(cr.width)}|${Math.round(cr.height)}|${dockEl.childElementCount}`;
+    if (prev && prev.dockRow === dockRow && prev.hostEl === hostEl && prev.sig === quickSig) {
+      return;
+    }
     const anchor = card.querySelector('[data-slot="conversation.input.right"], [data-slot="conversation.input.model"], button');
     let rowEl = anchor;
     while (rowEl && rowEl.parentElement && rowEl.parentElement !== card) {
@@ -13540,41 +13547,36 @@ function bindInlineComposerDock() {
       clearEntry(seatEl);
       return;
     }
-    const prev = activeMap.get(seatEl);
     if (prev && (prev.dockRow !== dockRow || prev.hostEl !== hostEl)) {
       clearEntry(seatEl);
     }
-    hostEl.setAttribute("data-opd-dock-host", "1");
     const hostRect = hostEl.getBoundingClientRect();
     const targetCenterY = (rr.top + rr.bottom) * 0.5;
     const dockHeight = 28;
     const topOffset = Math.round(targetCenterY - hostRect.top - dockHeight / 2);
     const leftOffset = Math.round(cr.left - hostRect.left + leftPad);
+    const wasVialOnly = dockRow.getAttribute("data-opd-dock-mode") === "vial-only";
+    let fullWidth = prev?.fullWidth || 0;
+    if (!wasVialOnly || fullWidth === 0) {
+      const measured = measureDockNaturalWidth(dockEl);
+      if (measured > 0) fullWidth = measured;
+    }
+    const nextMode = fullWidth > freeSpan - 4 ? "vial-only" : "full";
+    hostEl.setAttribute("data-opd-dock-host", "1");
     dockRow.setAttribute("data-opd-dock-inline", "1");
+    dockRow.setAttribute("data-opd-dock-mode", nextMode);
     dockRow.style.setProperty("--opd-dock-left", `${leftOffset}px`);
     dockRow.style.setProperty("--opd-dock-top", `${topOffset}px`);
     dockRow.style.setProperty("--opd-dock-width", `${Math.floor(freeSpan)}px`);
-    const wasVialOnly = dockRow.getAttribute("data-opd-dock-mode") === "vial-only";
-    let fullWidth = activeMap.get(seatEl)?.fullWidth || 0;
-    if (!wasVialOnly || fullWidth === 0 || freeSpan >= fullWidth + 8) {
-      if (wasVialOnly) dockRow.setAttribute("data-opd-dock-mode", "full");
-      fullWidth = measureDockNaturalWidth(dockEl);
-    }
-    const nextMode = fullWidth > freeSpan - 4 ? "vial-only" : "full";
-    dockRow.setAttribute("data-opd-dock-mode", nextMode);
-    activeMap.set(seatEl, { dockRow, hostEl, fullWidth });
+    activeMap.set(seatEl, { dockRow, hostEl, fullWidth, sig: quickSig });
   };
   const refreshObservers = (seats) => {
     if (!ro) return;
     const next = /* @__PURE__ */ new Set();
-    if (document.body) next.add(document.body);
-    for (const chat of Array.from(document.querySelectorAll('[data-conversation-region="chat"]'))) next.add(chat);
     for (const seat of seats) {
       next.add(seat);
       const card = seat.querySelector("[data-composer-card]");
       if (card) next.add(card);
-      const dock = seat.querySelector('[data-slot="conversation.composer.dock"]');
-      if (dock) next.add(dock);
     }
     for (const el of [...observedEls]) {
       if (!next.has(el)) {
@@ -13599,43 +13601,50 @@ function bindInlineComposerDock() {
       if (!live.has(oldSeat) || !oldSeat.isConnected) clearEntry(oldSeat);
     }
     for (const seat of seats) syncSeat(seat);
-    if (trackUntil > performance.now()) {
-      raf = window.requestAnimationFrame(syncAll);
-    }
   };
   const schedule = () => {
     if (!disposed && !raf) raf = window.requestAnimationFrame(syncAll);
   };
-  const trackTransition = () => {
-    trackUntil = performance.now() + 280;
-    schedule();
+  const scheduleDebounced = () => {
+    if (disposed || mutTimer) return;
+    mutTimer = window.setTimeout(() => {
+      mutTimer = 0;
+      schedule();
+    }, 120);
+  };
+  const LAYOUT_PROPS = /* @__PURE__ */ new Set(["width", "flex-basis", "margin-left", "margin-right", "left", "right", "grid-template-columns"]);
+  const onTransitionEnd = (event) => {
+    if (LAYOUT_PROPS.has(event.propertyName)) schedule();
   };
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
   const mo = typeof MutationObserver === "function" ? new MutationObserver((records) => {
-    const relevant = records.some((rec) => {
+    for (const rec of records) {
       const t = rec.target instanceof Element ? rec.target : rec.target?.parentElement;
-      return !t || !t.closest(".opd-pet-overlay, .opd-rim-frame, .opd-hero-bg");
-    });
-    if (relevant) schedule();
+      if (t && t.closest("[data-composer-seat]")) {
+        scheduleDebounced();
+        return;
+      }
+    }
   }) : null;
   if (document.body) {
     mo?.observe(document.body, { childList: true, subtree: true });
   }
   window.addEventListener("resize", schedule, { passive: true });
-  document.addEventListener("transitionrun", trackTransition, true);
-  document.addEventListener("transitionend", schedule, true);
+  document.addEventListener("transitionend", onTransitionEnd, true);
   schedule();
   return {
     dispose() {
       disposed = true;
-      trackUntil = 0;
       if (raf) window.cancelAnimationFrame(raf);
+      if (mutTimer) {
+        window.clearTimeout(mutTimer);
+        mutTimer = 0;
+      }
       ro?.disconnect();
       observedEls.clear();
       mo?.disconnect();
       window.removeEventListener("resize", schedule);
-      document.removeEventListener("transitionrun", trackTransition, true);
-      document.removeEventListener("transitionend", schedule, true);
+      document.removeEventListener("transitionend", onTransitionEnd, true);
       for (const seat of [...activeMap.keys()]) clearEntry(seat);
     }
   };
@@ -14231,6 +14240,8 @@ function attachHeroRipple(stage, initialOptions) {
   let disposed = false;
   let visible = true;
   let winBlurred = false;
+  let resizing = false;
+  let resizeTimer = 0;
   let mode = initialOptions.mode || "home";
   let convLevel = initialOptions.convLevel || "medium";
   let convAuraEnabled = initialOptions.convAura !== false;
@@ -14408,7 +14419,7 @@ function attachHeroRipple(stage, initialOptions) {
     field?.invalidate?.();
   }
   function canRun() {
-    return !disposed && !doc.hidden && visible && !winBlurred && !isReducedMotion();
+    return !disposed && !doc.hidden && visible && !winBlurred && !resizing && !isReducedMotion();
   }
   function buildFieldPalette(now) {
     const isConv = mode === "conv";
@@ -14722,11 +14733,23 @@ function attachHeroRipple(stage, initialOptions) {
     forceDraw = true;
     if (rafId === 0) drawOneFrame(performance.now(), isReducedMotion());
   }
-  const resizeObserver = new ResizeObserver(() => {
-    layout(false);
-    if (canRun()) wake(true);
-    else if (!doc.hidden && visible) drawOneFrame(performance.now(), true);
-  });
+  const onResizeDebounced = () => {
+    if (disposed) return;
+    resizing = true;
+    doc.documentElement?.setAttribute?.("data-opd-resizing", "1");
+    stopLoop("idle");
+    if (resizeTimer) win.clearTimeout(resizeTimer);
+    resizeTimer = win.setTimeout(() => {
+      resizeTimer = 0;
+      resizing = false;
+      doc.documentElement?.removeAttribute?.("data-opd-resizing");
+      if (disposed) return;
+      layout(false);
+      if (canRun()) wake(true);
+      else if (!doc.hidden && visible) drawOneFrame(performance.now(), true);
+    }, 150);
+  };
+  const resizeObserver = new ResizeObserver(onResizeDebounced);
   const visibilityObserver = new IntersectionObserver(([entry]) => {
     visible = entry?.isIntersecting ?? true;
     onVisibilityChange();
@@ -14824,6 +14847,12 @@ function attachHeroRipple(stage, initialOptions) {
     },
     dispose() {
       disposed = true;
+      resizing = false;
+      if (resizeTimer) {
+        win.clearTimeout(resizeTimer);
+        resizeTimer = 0;
+      }
+      doc.documentElement?.removeAttribute?.("data-opd-resizing");
       stopLoop("idle");
       resizeObserver.disconnect();
       visibilityObserver.disconnect();
@@ -16843,9 +16872,14 @@ function createComposerMascotOverlay(React3) {
           syncRaf = window.requestAnimationFrame(alignToCard);
         }
       };
-      const trackTransition = () => {
-        trackUntil = performance.now() + 280;
+      const LAYOUT_PROPS = /* @__PURE__ */ new Set(["width", "flex-basis", "margin-left", "margin-right", "left", "right", "grid-template-columns"]);
+      const trackTransition = (event) => {
+        if (!LAYOUT_PROPS.has(event?.propertyName)) return;
+        trackUntil = performance.now() + 240;
         scheduleAlign();
+      };
+      const onLayoutTransitionEnd = (event) => {
+        if (LAYOUT_PROPS.has(event?.propertyName)) scheduleAlign();
       };
       alignRef.current = scheduleAlign;
       const ro = typeof ResizeObserver === "function" ? new ResizeObserver(scheduleAlign) : null;
@@ -16912,7 +16946,7 @@ function createComposerMascotOverlay(React3) {
       chatEl?.addEventListener("keydown", onKeyDown, true);
       window.addEventListener("resize", scheduleAlign, { passive: true });
       document.addEventListener("transitionrun", trackTransition, true);
-      document.addEventListener("transitionend", scheduleAlign, true);
+      document.addEventListener("transitionend", onLayoutTransitionEnd, true);
       const matchesSession = (payload) => {
         const incoming = payload?.sessionId;
         if (incoming === void 0 || incoming === null || incoming === "") return true;
@@ -16954,7 +16988,7 @@ function createComposerMascotOverlay(React3) {
         chatEl?.removeEventListener("input", onInput, true);
         chatEl?.removeEventListener("keydown", onKeyDown, true);
         document.removeEventListener("transitionrun", trackTransition, true);
-        document.removeEventListener("transitionend", scheduleAlign, true);
+        document.removeEventListener("transitionend", onLayoutTransitionEnd, true);
         window.removeEventListener("resize", scheduleAlign);
         unsubs.forEach((off) => off());
         alignRef.current = null;
@@ -18669,6 +18703,7 @@ function buildGlassCss(theme, level) {
   }
   rules.push(
     `[data-conversation-region="chat"] [data-composer-card]{-webkit-backdrop-filter:${material.cardBlur};backdrop-filter:${material.cardBlur};box-shadow:inset 0 1px 0 0 ${innerTop},inset 0 -1px 0 0 ${optics.innerBottom},var(--dsw-elevation-soft),${depthShadow};transition:box-shadow 260ms ease}`,
+    'html[data-opd-resizing="1"] [data-conversation-region="chat"] [data-composer-card]{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}',
     `[data-conversation-region="chat"] [data-composer-card]::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:linear-gradient(180deg,${rimTop} 0%,${optics.rimMid} 42%,${optics.rimBottom} 100%);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;opacity:${material.restRimOpacity};transition:opacity 260ms ease}`,
     `[data-conversation-region="chat"]:has(.opd-rim-canvas) [data-composer-card]:not(:focus-within)::before{opacity:${Math.max(0.42, material.restRimOpacity - 0.34).toFixed(2)}}`,
     `[data-conversation-region="chat"] [data-composer-card]:focus-within{box-shadow:inset 0 1px 0 0 ${innerTop},inset 0 -1px 0 0 ${optics.innerBottom},var(--dsw-elevation-soft),0 0 22px -4px ${focusBloom},0 10px 28px -10px ${focusBloomSoft}}`,

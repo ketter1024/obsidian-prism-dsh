@@ -461,9 +461,14 @@ export function createComposerMascotOverlay(React) {
           syncRaf = window.requestAnimationFrame(alignToCard)
         }
       }
-      const trackTransition = () => {
-        trackUntil = performance.now() + 280
+      const LAYOUT_PROPS = new Set(['width', 'flex-basis', 'margin-left', 'margin-right', 'left', 'right', 'grid-template-columns'])
+      const trackTransition = (event) => {
+        if (!LAYOUT_PROPS.has(event?.propertyName)) return
+        trackUntil = performance.now() + 240
         scheduleAlign()
+      }
+      const onLayoutTransitionEnd = (event) => {
+        if (LAYOUT_PROPS.has(event?.propertyName)) scheduleAlign()
       }
       alignRef.current = scheduleAlign
 
@@ -536,7 +541,7 @@ export function createComposerMascotOverlay(React) {
       chatEl?.addEventListener('keydown', onKeyDown, true)
       window.addEventListener('resize', scheduleAlign, { passive: true })
       document.addEventListener('transitionrun', trackTransition, true)
-      document.addEventListener('transitionend', scheduleAlign, true)
+      document.addEventListener('transitionend', onLayoutTransitionEnd, true)
 
       const matchesSession = payload => {
         const incoming = payload?.sessionId
@@ -585,7 +590,7 @@ export function createComposerMascotOverlay(React) {
         chatEl?.removeEventListener('input', onInput, true)
         chatEl?.removeEventListener('keydown', onKeyDown, true)
         document.removeEventListener('transitionrun', trackTransition, true)
-        document.removeEventListener('transitionend', scheduleAlign, true)
+        document.removeEventListener('transitionend', onLayoutTransitionEnd, true)
         window.removeEventListener('resize', scheduleAlign)
         unsubs.forEach(off => off())
         alignRef.current = null
