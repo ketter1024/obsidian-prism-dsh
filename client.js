@@ -19596,34 +19596,28 @@ function createController(ctx) {
 // src/ui/prism-dock.js
 var ReactDOM2 = require("react-dom");
 var DOCK_CSS = `
-.opd-dock-trigger {
-  position: fixed;
-  right: 0;
-  top: 46%;
-  z-index: 2147483550;
-  display: flex;
-  flex-direction: column;
+.opd-dock-nav-btn {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 8px 5px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2) 86%, transparent);
-  border-right: 0;
-  border-radius: 10px 0 0 10px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 86%, transparent);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-xs, 7px);
+  background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
   cursor: pointer;
-  writing-mode: vertical-rl;
-  letter-spacing: 0.08em;
-  box-shadow: -6px 0 22px -10px rgb(0 0 0 / 0.48);
-  transition: padding-right 160ms ease, color 160ms ease, border-color 160ms ease;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
-.opd-dock-trigger:hover {
-  padding-right: 9px;
+.opd-dock-nav-btn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
-  border-color: var(--dsw-alias-brand-primary);
+}
+.opd-dock-nav-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 42%, transparent);
+  color: var(--dsw-alias-brand-primary);
 }
 .opd-dock-shell {
   position: fixed;
@@ -20134,18 +20128,12 @@ function createPrismDock(React3) {
       h2("span", null, `${t("dock.moduleHidden")} ${undo.label}`),
       h2("button", { type: "button", className: "opd-btn opd-btn-primary", onClick: () => controller.undo() }, t("dock.undo"))
     ) : null;
-    const triggerBtn = !open && prefs.showDockTrigger ? h2("button", {
-      type: "button",
-      className: "opd-dock-trigger",
-      title: `${t("dock.title")} (Alt+Shift+P)`,
-      onClick: () => controller.setDockOpen(true)
-    }, t("dock.triggerLabel")) : null;
     if (!isVisible) {
+      if (!undoToast) return null;
       const closedNode = h2(
         React3.Fragment,
         null,
         h2("style", { "data-opd-dock": "1" }, DOCK_CSS),
-        triggerBtn,
         undoToast
       );
       if (typeof document !== "undefined" && document.body && typeof ReactDOM2?.createPortal === "function") {
@@ -21003,6 +20991,36 @@ function createPrismSettingsPage(React3) {
     return React3.createElement(PrismPanel, { controller, t, inline: true });
   };
 }
+function createPrismDockButton(React3) {
+  const h2 = React3.createElement;
+  return function PrismDockButton2({ controller, t }) {
+    const show = React3.useSyncExternalStore(controller.subscribe, () => controller.get().showDockTrigger);
+    const open = React3.useSyncExternalStore(controller.subscribe, () => controller.isDockOpen());
+    if (!show) return null;
+    return h2(
+      React3.Fragment,
+      null,
+      h2("style", { "data-opd-dock-btn": "1" }, DOCK_CSS),
+      h2(
+        "button",
+        {
+          type: "button",
+          className: "opd-dock-nav-btn",
+          title: `${t("dock.title")} (Alt+Shift+P)`,
+          "aria-label": t("dock.title"),
+          "aria-pressed": open,
+          onClick: () => controller.setDockOpen(!open)
+        },
+        h2(
+          "svg",
+          { width: 15, height: 15, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.35, strokeLinejoin: "round", "aria-hidden": true },
+          h2("polygon", { points: "8,1.5 14,12.8 2,12.8" }),
+          h2("line", { x1: 8, y1: 1.5, x2: 8, y2: 12.8, strokeOpacity: 0.5 })
+        )
+      )
+    );
+  };
+}
 
 // src/ui/settings-row.js
 var ROW_CSS = `
@@ -21679,6 +21697,7 @@ var HERO_FRAME_SLOT = "conversation.hero.frame";
 var SHELL_OVERLAY_SLOT = "shell.overlay";
 var SettingsRow = createSettingsRow(React2);
 var PrismDock = createPrismDock(React2);
+var PrismDockButton = createPrismDockButton(React2);
 var PrismSettingsPage = createPrismSettingsPage(React2);
 var EffortSlider = createEffortSlider(React2);
 var CrystalModelLabel = createCrystalModelLabel(React2);
@@ -21980,6 +21999,10 @@ ${GUARD_CSS}`)
         controller,
         t: typeof props.t === "function" ? props.t : t
       })
+    ));
+    ctx.slots.inject("sidebar.footer.action", () => ctx.slots.register(
+      { name: "sidebar.footer.action", id: "opd-prism-dock-btn", order: 12, locale: LOCALE_NS },
+      () => React2.createElement(PrismDockButton, { controller, t })
     ));
     ctx.slots.inject("settings.general.item", () => ctx.slots.register(
       { name: "settings.general.item", id: "obsidian-prism-dsh", order: 13, locale: LOCALE_NS },

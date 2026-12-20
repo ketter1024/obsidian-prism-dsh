@@ -20,7 +20,7 @@ import { bindComposerDrafts } from './workbench/composer-drafts.js'
 import { GUARD_CSS, createContextGuard } from './workbench/context-guard.js'
 import { bindThoughtTranslator } from './workbench/thought-translator.js'
 import { mountSessionManager } from './workbench/session-manager.js'
-import { createPrismDock, createPrismSettingsPage } from './ui/prism-dock.js'
+import { createPrismDock, createPrismDockButton, createPrismSettingsPage } from './ui/prism-dock.js'
 import { createSettingsRow } from './ui/settings-row.js'
 import { COPY, createTranslator } from './core/i18n.js'
 import { createController } from './core/store.js'
@@ -38,6 +38,7 @@ const SHELL_OVERLAY_SLOT = 'shell.overlay'
 
 const SettingsRow = createSettingsRow(React)
 const PrismDock = createPrismDock(React)
+const PrismDockButton = createPrismDockButton(React)
 const PrismSettingsPage = createPrismSettingsPage(React)
 const EffortSlider = createEffortSlider(React)
 const CrystalModelLabel = createCrystalModelLabel(React)
@@ -365,6 +366,12 @@ const plugin = {
         controller,
         t: typeof props.t === 'function' ? props.t : t,
       }),
+    ))
+
+    // Native Sidebar Footer icon button for Prism Dock (clean native placement, no floating right-edge tab)
+    ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register(
+      { name: 'sidebar.footer.action', id: 'opd-prism-dock-btn', order: 12, locale: LOCALE_NS },
+      () => React.createElement(PrismDockButton, { controller, t }),
     ))
 
     // Native Settings -> General quick row
