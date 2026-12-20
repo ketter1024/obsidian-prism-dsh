@@ -33,29 +33,31 @@ import {
 } from '../mascot/bond-service.js'
 import { clearTranslationCache, diagnoseTranslator } from '../workbench/thought-translator.js'
 
+const ReactDOM = require('react-dom')
+
 const DOCK_CSS = `
 .opd-dock-trigger {
   position: fixed;
   right: 0;
-  top: 42%;
-  z-index: 2147480500;
+  top: 46%;
+  z-index: 2147483550;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  padding: 9px 5px;
+  gap: 4px;
+  padding: 8px 5px;
   border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2) 86%, transparent);
   border-right: 0;
   border-radius: 10px 0 0 10px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 82%, transparent);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 86%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   color: var(--dsw-alias-label-secondary);
   font-size: 11px;
   cursor: pointer;
   writing-mode: vertical-rl;
   letter-spacing: 0.08em;
-  box-shadow: -6px 0 24px -10px rgb(0 0 0 / 0.45);
+  box-shadow: -6px 0 22px -10px rgb(0 0 0 / 0.48);
   transition: padding-right 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 .opd-dock-trigger:hover {
@@ -65,18 +67,21 @@ const DOCK_CSS = `
 }
 .opd-dock-shell {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2147481000;
+  top: 46px;
+  right: 10px;
+  bottom: 12px;
+  z-index: 2147483600;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-specific-menu, var(--dsw-alias-bg-overlay));
-  -webkit-backdrop-filter: blur(32px) saturate(140%);
-  backdrop-filter: blur(32px) saturate(140%);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg, 16px);
+  corner-shape: var(--dsw-corner-shape, squircle);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--dsw-alias-bg-overlay, #1a1a1f) 94%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(28px) saturate(140%);
   color: var(--dsw-alias-label-primary);
-  box-shadow: -18px 0 60px -16px rgb(0 0 0 / 0.56);
+  box-shadow: 0 20px 60px -16px rgb(0 0 0 / 0.65), inset 0 1px 0 rgb(255 255 255 / 0.12);
   font-size: 12.5px;
 }
 .opd-dock-resizer {
@@ -507,11 +512,15 @@ export function createPrismDock(React) {
       : null
 
     if (!isVisible) {
-      return h(React.Fragment, null,
+      const closedNode = h(React.Fragment, null,
         h('style', { 'data-opd-dock': '1' }, DOCK_CSS),
         triggerBtn,
         undoToast,
       )
+      if (typeof document !== 'undefined' && document.body && typeof ReactDOM?.createPortal === 'function') {
+        return ReactDOM.createPortal(closedNode, document.body)
+      }
+      return closedNode
     }
 
     const renderAppearance = () => h(React.Fragment, null,
@@ -1006,6 +1015,10 @@ export function createPrismDock(React) {
           h('span', { className: 'opd-dock-label' }, t('batterySaver')),
           h(Switch, { checked: prefs.batterySaver, onChange: v => controller.update({ batterySaver: v }), label: t('batterySaver') }),
         ),
+        h('div', { className: 'opd-dock-row' },
+          h('span', { className: 'opd-dock-label' }, t('showDockTrigger')),
+          h(Switch, { checked: prefs.showDockTrigger, onChange: v => controller.update({ showDockTrigger: v }), label: t('showDockTrigger') }),
+        ),
       ),
       h('div', { className: 'opd-dock-section' },
         h('div', { className: 'opd-dock-section-title' }, t('section.config')),
@@ -1059,9 +1072,10 @@ export function createPrismDock(React) {
     const panelInner = h(React.Fragment, null,
       h('div', { className: 'opd-dock-head' },
         h('div', null,
-          h('h2', { className: 'opd-dock-title' }, t('title')),
-          h('div', { className: 'opd-dock-sub' }, t('desc')),
+          h('h2', { className: 'opd-dock-title' }, inline ? t('title') : t('dock.title')),
+          h('div', { className: 'opd-dock-sub' }, inline ? t('desc') : t('dock.subtitle')),
         ),
+        !inline && h('button', { type: 'button', className: 'opd-btn', onClick: () => controller.setDockOpen(false) }, 'Esc'),
       ),
       h('div', { className: 'opd-dock-search-wrap' },
         h('input', {
@@ -1110,7 +1124,7 @@ export function createPrismDock(React) {
       )
     }
 
-    return h(React.Fragment, null,
+    const dockNode = h(React.Fragment, null,
       h('style', { 'data-opd-dock': '1' }, DOCK_CSS),
       h('aside', {
         className: 'opd-dock-shell',
@@ -1123,6 +1137,10 @@ export function createPrismDock(React) {
       ),
       undoToast,
     )
+    if (typeof document !== 'undefined' && document.body && typeof ReactDOM?.createPortal === 'function') {
+      return ReactDOM.createPortal(dockNode, document.body)
+    }
+    return dockNode
   }
 
   return PrismPanel

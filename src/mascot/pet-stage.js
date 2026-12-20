@@ -353,8 +353,9 @@ export function createComposerMascotOverlay(React) {
     const rigRef = React.useRef(null)
     const alignRef = React.useRef(null)
     const prevRunningRef = React.useRef(false)
-    const initialRef = React.useRef({ roster, camp: 'deepseek' })
+    const initialRef = React.useRef({ roster, camp: 'deepseek', winterDecor })
     initialRef.current.roster = roster
+    initialRef.current.winterDecor = winterDecor
 
     const paletteTone = resolvedPalette === 'opd-charcoal' || resolvedPalette === 'opd-alabaster'
       ? 'warm'
@@ -475,11 +476,14 @@ export function createComposerMascotOverlay(React) {
       const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleAlign) : null
       if (chatEl) ro?.observe(chatEl)
 
+      // Ensure winter decor global is registered BEFORE mounting the rig if winterDecor is already on.
+      setWinterDecorEnabled(Boolean(initialRef.current.winterDecor))
       // 先做一次几何对齐，让 dual-mascot-rig 初始化时就能读到真实舞台宽度与左右避让宽度。
       const initialLayout = alignToCard()
       const rig = mascotRig.mountDualMascotStage(hostEl, {
         mascot: initialRef.current.roster || 'quad-minis',
         camp: initialRef.current.camp || 'deepseek',
+        winter: Boolean(initialRef.current.winterDecor),
         streaming: false,
         hasError: false,
         leftReserveWidth: initialLayout.leftReserve,
@@ -605,6 +609,7 @@ export function createComposerMascotOverlay(React) {
       rig.setState({
         mascot: roster || 'quad-minis',
         camp: camp || 'deepseek',
+        winter: Boolean(winterDecor),
         streaming: isRunning,
         streamTier,
         hasError: isError,
@@ -614,14 +619,15 @@ export function createComposerMascotOverlay(React) {
         rig.notify('streamDone', { error: isError })
       }
       prevRunningRef.current = isRunning
-    }, [roster, camp, isRunning, streamTier, isError])
+    }, [roster, camp, winterDecor, isRunning, streamTier, isError])
 
     React.useEffect(() => {
       rigRef.current?.refreshTheme?.()
     }, [scheme, accent, paletteTone])
 
     React.useEffect(() => {
-      setWinterDecorEnabled(winterDecor)
+      setWinterDecorEnabled(Boolean(winterDecor))
+      rigRef.current?.setState?.({ winter: Boolean(winterDecor) })
       rigRef.current?.refreshTheme?.()
       return () => setWinterDecorEnabled(false)
     }, [winterDecor])
@@ -635,13 +641,13 @@ export function createComposerMascotOverlay(React) {
         const action = evt?.action
         const species = evt?.species || 'whale'
         if (action === 'feed_donut') {
-          rigRef.current?.notify?.('feed', { treat: 'donut' })
+          rigRef.current?.triggerDemo?.('feedDonut')
           recordBondInteraction('feed_donut', species)
         } else if (action === 'feed_coffee') {
-          rigRef.current?.notify?.('feed', { treat: 'coffee' })
+          rigRef.current?.triggerDemo?.('feedCoffee')
           recordBondInteraction('feed_coffee', species)
         } else if (action === 'pat') {
-          rigRef.current?.notify?.('pat', {})
+          rigRef.current?.triggerDemo?.('poke')
           recordBondInteraction('pet', species)
         }
       })

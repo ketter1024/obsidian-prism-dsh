@@ -302,9 +302,9 @@ test('built client.js loads, enforces 73 tokens, guards light hovercards, resist
   const setsAfterBoot = rt.getThemeSetCount()
   assert.ok(setsAfterBoot <= 3, `Possible theme/change recursion loop (${setsAfterBoot} calls)`)
 
-  // Verify core slots mounted (default replace vial + Settings Section + Plugin Config + Periodic Modal + Wallpaper; Prism Dock removed)
+  // Verify core slots mounted (default replace vial + Prism Dock + Settings Section + Plugin Config + Periodic Modal + Wallpaper)
   const slotKeys = [...rt.slotEntries.keys()]
-  assert.equal(slotKeys.some(k => k.includes('opd-prism-dock')), false, 'Prism Dock should be removed')
+  assert.ok(slotKeys.some(k => k.includes('opd-prism-dock')), 'Prism Dock slot missing')
   assert.ok(slotKeys.some(k => k.includes('opd-periodic-modal')), 'Periodic modal slot missing')
   assert.ok(slotKeys.some(k => k.includes('opd-wallpaper')), 'Wallpaper slot missing')
   assert.ok(slotKeys.some(k => k === 'conversation.composer.dock|usage|-1'), 'Default replace context vial must shadow native usage at priority -1')

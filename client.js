@@ -16779,8 +16779,9 @@ function createComposerMascotOverlay(React3) {
     const rigRef = React3.useRef(null);
     const alignRef = React3.useRef(null);
     const prevRunningRef = React3.useRef(false);
-    const initialRef = React3.useRef({ roster, camp: "deepseek" });
+    const initialRef = React3.useRef({ roster, camp: "deepseek", winterDecor: winterDecor2 });
     initialRef.current.roster = roster;
+    initialRef.current.winterDecor = winterDecor2;
     const paletteTone = resolvedPalette === "opd-charcoal" || resolvedPalette === "opd-alabaster" ? "warm" : "default";
     const state = sessionInfo.state;
     const camp = sessionInfo.camp;
@@ -16884,10 +16885,12 @@ function createComposerMascotOverlay(React3) {
       alignRef.current = scheduleAlign;
       const ro = typeof ResizeObserver === "function" ? new ResizeObserver(scheduleAlign) : null;
       if (chatEl) ro?.observe(chatEl);
+      setWinterDecorEnabled(Boolean(initialRef.current.winterDecor));
       const initialLayout = alignToCard();
       const rig = import_dual_mascot_rig.default.mountDualMascotStage(hostEl, {
         mascot: initialRef.current.roster || "quad-minis",
         camp: initialRef.current.camp || "deepseek",
+        winter: Boolean(initialRef.current.winterDecor),
         streaming: false,
         hasError: false,
         leftReserveWidth: initialLayout.leftReserve,
@@ -17002,6 +17005,7 @@ function createComposerMascotOverlay(React3) {
       rig.setState({
         mascot: roster || "quad-minis",
         camp: camp || "deepseek",
+        winter: Boolean(winterDecor2),
         streaming: isRunning,
         streamTier,
         hasError: isError
@@ -17011,12 +17015,13 @@ function createComposerMascotOverlay(React3) {
         rig.notify("streamDone", { error: isError });
       }
       prevRunningRef.current = isRunning;
-    }, [roster, camp, isRunning, streamTier, isError]);
+    }, [roster, camp, winterDecor2, isRunning, streamTier, isError]);
     React3.useEffect(() => {
       rigRef.current?.refreshTheme?.();
     }, [scheme, accent, paletteTone]);
     React3.useEffect(() => {
-      setWinterDecorEnabled(winterDecor2);
+      setWinterDecorEnabled(Boolean(winterDecor2));
+      rigRef.current?.setState?.({ winter: Boolean(winterDecor2) });
       rigRef.current?.refreshTheme?.();
       return () => setWinterDecorEnabled(false);
     }, [winterDecor2]);
@@ -17028,13 +17033,13 @@ function createComposerMascotOverlay(React3) {
         const action = evt?.action;
         const species = evt?.species || "whale";
         if (action === "feed_donut") {
-          rigRef.current?.notify?.("feed", { treat: "donut" });
+          rigRef.current?.triggerDemo?.("feedDonut");
           recordBondInteraction("feed_donut", species);
         } else if (action === "feed_coffee") {
-          rigRef.current?.notify?.("feed", { treat: "coffee" });
+          rigRef.current?.triggerDemo?.("feedCoffee");
           recordBondInteraction("feed_coffee", species);
         } else if (action === "pat") {
-          rigRef.current?.notify?.("pat", {});
+          rigRef.current?.triggerDemo?.("poke");
           recordBondInteraction("pet", species);
         }
       });
@@ -19357,29 +19362,30 @@ function createController(ctx) {
 }
 
 // src/ui/prism-dock.js
+var ReactDOM2 = require("react-dom");
 var DOCK_CSS = `
 .opd-dock-trigger {
   position: fixed;
   right: 0;
-  top: 42%;
-  z-index: 2147480500;
+  top: 46%;
+  z-index: 2147483550;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  padding: 9px 5px;
+  gap: 4px;
+  padding: 8px 5px;
   border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2) 86%, transparent);
   border-right: 0;
   border-radius: 10px 0 0 10px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 82%, transparent);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 86%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   color: var(--dsw-alias-label-secondary);
   font-size: 11px;
   cursor: pointer;
   writing-mode: vertical-rl;
   letter-spacing: 0.08em;
-  box-shadow: -6px 0 24px -10px rgb(0 0 0 / 0.45);
+  box-shadow: -6px 0 22px -10px rgb(0 0 0 / 0.48);
   transition: padding-right 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 .opd-dock-trigger:hover {
@@ -19389,18 +19395,21 @@ var DOCK_CSS = `
 }
 .opd-dock-shell {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2147481000;
+  top: 46px;
+  right: 10px;
+  bottom: 12px;
+  z-index: 2147483600;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-specific-menu, var(--dsw-alias-bg-overlay));
-  -webkit-backdrop-filter: blur(32px) saturate(140%);
-  backdrop-filter: blur(32px) saturate(140%);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg, 16px);
+  corner-shape: var(--dsw-corner-shape, squircle);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--dsw-alias-bg-overlay, #1a1a1f) 94%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(28px) saturate(140%);
   color: var(--dsw-alias-label-primary);
-  box-shadow: -18px 0 60px -16px rgb(0 0 0 / 0.56);
+  box-shadow: 0 20px 60px -16px rgb(0 0 0 / 0.65), inset 0 1px 0 rgb(255 255 255 / 0.12);
   font-size: 12.5px;
 }
 .opd-dock-resizer {
@@ -19814,13 +19823,17 @@ function createPrismDock(React3) {
       onClick: () => controller.setDockOpen(true)
     }, t("dock.triggerLabel")) : null;
     if (!isVisible) {
-      return h2(
+      const closedNode = h2(
         React3.Fragment,
         null,
         h2("style", { "data-opd-dock": "1" }, DOCK_CSS),
         triggerBtn,
         undoToast
       );
+      if (typeof document !== "undefined" && document.body && typeof ReactDOM2?.createPortal === "function") {
+        return ReactDOM2.createPortal(closedNode, document.body);
+      }
+      return closedNode;
     }
     const renderAppearance = () => h2(
       React3.Fragment,
@@ -20467,6 +20480,12 @@ function createPrismDock(React3) {
           { className: "opd-dock-row" },
           h2("span", { className: "opd-dock-label" }, t("batterySaver")),
           h2(Switch, { checked: prefs.batterySaver, onChange: (v) => controller.update({ batterySaver: v }), label: t("batterySaver") })
+        ),
+        h2(
+          "div",
+          { className: "opd-dock-row" },
+          h2("span", { className: "opd-dock-label" }, t("showDockTrigger")),
+          h2(Switch, { checked: prefs.showDockTrigger, onChange: (v) => controller.update({ showDockTrigger: v }), label: t("showDockTrigger") })
         )
       ),
       h2(
@@ -20537,9 +20556,10 @@ function createPrismDock(React3) {
         h2(
           "div",
           null,
-          h2("h2", { className: "opd-dock-title" }, t("title")),
-          h2("div", { className: "opd-dock-sub" }, t("desc"))
-        )
+          h2("h2", { className: "opd-dock-title" }, inline ? t("title") : t("dock.title")),
+          h2("div", { className: "opd-dock-sub" }, inline ? t("desc") : t("dock.subtitle"))
+        ),
+        !inline && h2("button", { type: "button", className: "opd-btn", onClick: () => controller.setDockOpen(false) }, "Esc")
       ),
       h2(
         "div",
@@ -20596,7 +20616,7 @@ function createPrismDock(React3) {
         panelInner
       );
     }
-    return h2(
+    const dockNode = h2(
       React3.Fragment,
       null,
       h2("style", { "data-opd-dock": "1" }, DOCK_CSS),
@@ -20613,6 +20633,10 @@ function createPrismDock(React3) {
       ),
       undoToast
     );
+    if (typeof document !== "undefined" && document.body && typeof ReactDOM2?.createPortal === "function") {
+      return ReactDOM2.createPortal(dockNode, document.body);
+    }
+    return dockNode;
   }
   return PrismPanel;
 }
@@ -21295,6 +21319,7 @@ var MODEL_OPTIONS_SLOT = "conversation.input.model.options";
 var HERO_FRAME_SLOT = "conversation.hero.frame";
 var SHELL_OVERLAY_SLOT = "shell.overlay";
 var SettingsRow = createSettingsRow(React2);
+var PrismDock = createPrismDock(React2);
 var PrismSettingsPage = createPrismSettingsPage(React2);
 var EffortSlider = createEffortSlider(React2);
 var CrystalModelLabel = createCrystalModelLabel(React2);
@@ -21458,6 +21483,10 @@ ${GUARD_CSS}`)
         { name: SHELL_OVERLAY_SLOT, id: "opd-periodic-modal" },
         () => React2.createElement(PeriodicPickerModal, { ctx, controller, t })
       );
+      const disposeDock = ctx.slots.register(
+        { name: SHELL_OVERLAY_SLOT, id: "opd-prism-dock" },
+        () => React2.createElement(PrismDock, { controller, t })
+      );
       let disposeCrystalStyle;
       const syncCrystalStyle = () => {
         if (controller.isPrismActive()) {
@@ -21475,6 +21504,7 @@ ${GUARD_CSS}`)
       return () => {
         unsub();
         disposeCrystalStyle?.();
+        disposeDock();
         disposePeriodicModal();
         disposeWallpaper();
         disposeAmbientStyle();

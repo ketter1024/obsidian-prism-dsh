@@ -19,7 +19,7 @@ import { bindComposerDrafts } from './workbench/composer-drafts.js'
 import { GUARD_CSS, createContextGuard } from './workbench/context-guard.js'
 import { bindThoughtTranslator } from './workbench/thought-translator.js'
 import { mountSessionManager } from './workbench/session-manager.js'
-import { createPrismSettingsPage } from './ui/prism-dock.js'
+import { createPrismDock, createPrismSettingsPage } from './ui/prism-dock.js'
 import { createSettingsRow } from './ui/settings-row.js'
 import { COPY, createTranslator } from './core/i18n.js'
 import { createController } from './core/store.js'
@@ -36,6 +36,7 @@ const HERO_FRAME_SLOT = 'conversation.hero.frame'
 const SHELL_OVERLAY_SLOT = 'shell.overlay'
 
 const SettingsRow = createSettingsRow(React)
+const PrismDock = createPrismDock(React)
 const PrismSettingsPage = createPrismSettingsPage(React)
 const EffortSlider = createEffortSlider(React)
 const CrystalModelLabel = createCrystalModelLabel(React)
@@ -213,6 +214,10 @@ const plugin = {
         { name: SHELL_OVERLAY_SLOT, id: 'opd-periodic-modal' },
         () => React.createElement(PeriodicPickerModal, { ctx, controller, t }),
       )
+      const disposeDock = ctx.slots.register(
+        { name: SHELL_OVERLAY_SLOT, id: 'opd-prism-dock' },
+        () => React.createElement(PrismDock, { controller, t }),
+      )
       let disposeCrystalStyle
       const syncCrystalStyle = () => {
         if (controller.isPrismActive()) {
@@ -230,6 +235,7 @@ const plugin = {
       return () => {
         unsub()
         disposeCrystalStyle?.()
+        disposeDock()
         disposePeriodicModal()
         disposeWallpaper()
         disposeAmbientStyle()
