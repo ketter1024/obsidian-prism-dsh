@@ -44,7 +44,7 @@ const DOCK_CSS = `
   height: 28px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: var(--dsw-radius-xs, 7px);
+  border-radius: 7px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
@@ -55,187 +55,249 @@ const DOCK_CSS = `
   color: var(--dsw-alias-label-primary);
 }
 .opd-dock-nav-btn[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent);
-  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 42%, transparent);
-  color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
+  color: var(--dsw-alias-label-primary);
 }
+
+/* v3 Swiss Optical Prism Dock — L-Shell Frame + 48px Icon Rail + Four Zeros Monochrome Controls */
+.opd-dock-shell,
+.opd-settings-page {
+  --sw-shell: #0c0d10;
+  --sw-canvas: #14151a;
+  --sw-surf: rgba(255, 255, 255, 0.028);
+  --sw-surf-bd: rgba(255, 255, 255, 0.078);
+  --sw-seam: rgba(255, 255, 255, 0.078);
+  --sw-baseline: rgba(255, 255, 255, 0.15);
+  --sw-trk: rgba(255, 255, 255, 0.036);
+  --sw-trk-bd: rgba(255, 255, 255, 0.075);
+  --sw-thmb: rgba(255, 255, 255, 0.125);
+  --sw-thmb-bd: rgba(255, 255, 255, 0.15);
+  --sw-thmb-sh: 0 1px 2px rgba(0, 0, 0, 0.30), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+  --sw-ink-1: #eef0f4;
+  --sw-ink-2: #bcc2cf;
+  --sw-ink-3: #868b96;
+  --sw-sw-off: #262933;
+  --sw-sw-on: #4b5266;
+  --sw-sw-thumb: #8a92a4;
+  --sw-sw-thumb-on: #f2f4f8;
+  --sw-cursor: #eef0f4;
+  --sw-top-sheen: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(166,208,255,0.46) 18%, rgba(214,184,255,0.50) 42%, rgba(255,224,186,0.46) 66%, rgba(156,232,214,0.42) 84%, rgba(255,255,255,0) 100%);
+  color: var(--sw-ink-1);
+  font-size: 12.5px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+body:not([data-ds-dark-theme]) .opd-dock-shell,
+body:not([data-ds-dark-theme]) .opd-settings-page {
+  --sw-shell: #ebe7de;
+  --sw-canvas: #f4f1ea;
+  --sw-surf: rgba(255, 253, 248, 0.62);
+  --sw-surf-bd: rgba(24, 24, 22, 0.095);
+  --sw-seam: rgba(24, 24, 22, 0.105);
+  --sw-baseline: rgba(24, 24, 22, 0.20);
+  --sw-trk: rgba(24, 24, 22, 0.045);
+  --sw-trk-bd: rgba(24, 24, 22, 0.09);
+  --sw-thmb: #faf8f3;
+  --sw-thmb-bd: rgba(24, 24, 22, 0.11);
+  --sw-thmb-sh: 0 1px 2.5px rgba(24, 24, 22, 0.08), 0 0.5px 1px rgba(24, 24, 22, 0.05);
+  --sw-ink-1: #181816;
+  --sw-ink-2: #3a3731;
+  --sw-ink-3: #6d6960;
+  --sw-sw-off: #c9c4b8;
+  --sw-sw-on: #181816;
+  --sw-sw-thumb: #fbf9f4;
+  --sw-sw-thumb-on: #f4f1ea;
+  --sw-cursor: #181816;
+  --sw-top-sheen: linear-gradient(90deg, rgba(24,24,22,0) 0%, rgba(102,166,236,0.58) 18%, rgba(164,126,228,0.54) 44%, rgba(224,162,98,0.56) 68%, rgba(92,188,160,0.50) 86%, rgba(24,24,22,0) 100%);
+}
+
 .opd-dock-shell {
   position: fixed;
-  top: 46px;
-  right: 10px;
-  bottom: 12px;
-  max-width: calc(100vw - 24px);
-  max-height: calc(100vh - 58px);
+  top: 38px;
+  right: 0;
+  bottom: 0;
+  max-width: calc(100vw - 12px);
+  max-height: calc(100vh - 38px);
   z-index: 2147483600;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-lg, 16px);
-  corner-shape: var(--dsw-corner-shape, squircle);
+  display: grid;
+  grid-template:
+    "head rail" auto
+    "main rail" 1fr / minmax(0, 1fr) 48px;
+  border-top-left-radius: 10px;
+  border-left: 1px solid var(--sw-seam);
+  border-top: 1px solid var(--sw-seam);
   overflow: hidden;
-  background: color-mix(in srgb, var(--dsw-alias-bg-overlay, #1a1a1f) 94%, transparent);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
-  backdrop-filter: blur(28px) saturate(140%);
-  color: var(--dsw-alias-label-primary);
-  box-shadow: 0 20px 60px -16px rgb(0 0 0 / 0.65), inset 0 1px 0 rgb(255 255 255 / 0.12);
-  font-size: 12.5px;
+  background: var(--sw-canvas);
+  box-shadow: -12px 0 48px rgba(0, 0, 0, 0.52);
+}
+.opd-dock-shell::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  background: var(--sw-top-sheen);
+  opacity: 0.92;
+  pointer-events: none;
+  z-index: 20;
 }
 .opd-dock-resizer {
   position: absolute;
-  top: 10px;
+  top: 0;
   left: 0;
-  bottom: 16px;
-  width: 9px;
-  z-index: 5;
+  bottom: 0;
+  width: 6px;
+  z-index: 14;
   cursor: ew-resize;
   touch-action: none;
 }
 .opd-dock-resizer::after {
   content: "";
   position: absolute;
-  left: 2px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 36px;
-  border-radius: 999px;
-  background: var(--dsw-alias-border-l3);
-  opacity: 0.45;
-  transition: opacity 140ms ease, background-color 140ms ease, height 140ms ease;
+  top: 14px;
+  bottom: 14px;
+  left: 1px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--sw-cursor);
+  opacity: 0;
+  transition: opacity 140ms ease;
 }
-.opd-dock-resizer:hover::after {
-  opacity: 1;
-  height: 56px;
-  background: var(--dsw-alias-brand-primary);
-}
-.opd-dock-resizer-bottom {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 0;
-  height: 9px;
-  z-index: 5;
-  cursor: ns-resize;
-  touch-action: none;
-}
-.opd-dock-resizer-bottom::after {
-  content: "";
-  position: absolute;
-  bottom: 2px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 40px;
-  height: 3px;
-  border-radius: 999px;
-  background: var(--dsw-alias-border-l3);
-  opacity: 0.4;
-  transition: opacity 140ms ease, background-color 140ms ease, width 140ms ease;
-}
-.opd-dock-resizer-bottom:hover::after {
-  opacity: 1;
-  width: 64px;
-  background: var(--dsw-alias-brand-primary);
-}
-.opd-dock-resizer-corner {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 16px;
-  height: 16px;
-  z-index: 6;
-  cursor: nesw-resize;
-  touch-action: none;
-}
+.opd-dock-resizer:hover::after { opacity: 0.65; }
+
 .opd-dock-head {
+  grid-area: head;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 16px 10px;
+  background: var(--sw-shell);
+  border-bottom: 1px solid var(--sw-seam);
+}
+.opd-dock-head-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 13px 16px 10px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  gap: 10px;
 }
 .opd-dock-title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--sw-ink-1);
 }
 .opd-dock-sub {
   font-size: 11px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--sw-ink-3);
 }
-.opd-dock-search-wrap {
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
+.opd-dock-head-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--sw-ink-3);
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+.opd-dock-head-btn:hover {
+  background: var(--sw-trk);
+  color: var(--sw-ink-1);
 }
 .opd-dock-search {
   width: 100%;
   box-sizing: border-box;
-  padding: 6px 10px;
-  border-radius: var(--dsw-radius-sm, 8px);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-  outline: none;
-}
-.opd-dock-search:focus { border-color: var(--dsw-alias-brand-primary); }
-.opd-dock-tabs {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 3px;
-  padding: 6px 10px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
-}
-.opd-dock-tab {
-  position: relative;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 10px;
+  height: 28px;
+  padding: 0 2px 3px;
   border: 0;
-  border-radius: var(--dsw-radius-xs, 6px);
+  border-bottom: 1px solid var(--sw-seam);
+  border-radius: 0;
   background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  cursor: pointer;
+  color: var(--sw-ink-1);
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 140ms ease;
 }
-.opd-dock-tab[aria-selected="true"] {
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent);
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
-}
-.opd-dock-tab-hide {
-  opacity: 0.45;
-  font-size: 11px;
-  margin-left: 2px;
-}
-.opd-dock-tab-hide:hover { opacity: 1; }
-.opd-dock-body {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  padding: 12px 14px 24px;
+.opd-dock-search::placeholder { color: var(--sw-ink-3); opacity: 1; }
+.opd-dock-search:focus { border-bottom-color: var(--sw-baseline); }
+
+/* Right 48px vertical Swiss icon rail with outer-edge razor needle */
+.opd-dock-rail {
+  grid-area: rail;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 0 10px;
+  background: var(--sw-shell);
+  border-left: 1px solid var(--sw-seam);
+  overflow-y: auto;
+}
+.opd-rail-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 48px;
+  height: 46px;
+  border: 0;
+  background: transparent;
+  color: var(--sw-ink-3);
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+.opd-rail-btn:hover { color: var(--sw-ink-1); }
+.opd-rail-btn[aria-selected="true"] { color: var(--sw-ink-1); }
+.opd-rail-btn[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px;
+  height: 22px;
+  background: var(--sw-cursor);
+}
+.opd-rail-lbl {
+  font-size: 9.5px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  opacity: 0.85;
+}
+
+.opd-dock-body {
+  grid-area: main;
+  overflow-y: auto;
+  padding: 2px 16px 28px;
+  background: var(--sw-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .opd-dock-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 11px 12px;
-  border-radius: var(--dsw-radius-md, 12px);
-  corner-shape: var(--dsw-corner-shape, squircle);
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2) 78%, transparent);
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 66%, transparent);
+  gap: 11px;
+  margin-top: 10px;
+  padding: 13px 14px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--sw-surf-bd);
+  background: var(--sw-surf);
 }
 .opd-dock-section-title {
-  font-size: 11px;
-  font-weight: 650;
+  font-size: 10.5px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--dsw-alias-label-tertiary);
+  letter-spacing: 0.06em;
+  color: var(--sw-ink-3);
 }
 .opd-dock-row {
   display: flex;
@@ -246,43 +308,62 @@ const DOCK_CSS = `
   min-height: 26px;
 }
 .opd-dock-label {
-  font-size: 12px;
-  color: var(--dsw-alias-label-secondary);
+  font-size: 12.5px;
+  color: var(--sw-ink-2);
 }
+
+/* Monochrome Swiss Segmented Control (Four Zeros: 0 blue boxes) */
 .opd-seg {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--sw-trk-bd);
+  background: var(--sw-trk);
 }
 .opd-seg-btn {
-  padding: 3px 8px;
-  border-radius: var(--dsw-radius-xs, 6px);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sw-ink-3);
+  font-size: 11.5px;
   cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
+.opd-seg-btn:hover { color: var(--sw-ink-1); }
 .opd-seg-btn[aria-pressed="true"] {
-  border-color: var(--dsw-alias-brand-primary);
-  background: var(--dsw-alias-brand-primary);
-  color: var(--dsw-alias-label-primary-foreground, #fff);
+  border-color: var(--sw-thmb-bd);
+  background: var(--sw-thmb);
+  color: var(--sw-ink-1);
+  font-weight: 550;
+  box-shadow: var(--sw-thmb-sh);
 }
+
 .opd-btn {
-  padding: 5px 10px;
-  border-radius: var(--dsw-radius-xs, 6px);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-primary);
+  padding: 5px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--sw-surf-bd);
+  background: var(--sw-trk);
+  color: var(--sw-ink-2);
   font-size: 12px;
   cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
-.opd-btn:hover { border-color: var(--dsw-alias-brand-primary); }
+.opd-btn:hover {
+  background: var(--sw-thmb);
+  border-color: var(--sw-thmb-bd);
+  color: var(--sw-ink-1);
+}
 .opd-btn-primary {
-  background: var(--dsw-alias-brand-primary);
-  border-color: var(--dsw-alias-brand-primary);
-  color: var(--dsw-alias-label-primary-foreground, #fff);
+  background: var(--sw-thmb);
+  border-color: var(--sw-thmb-bd);
+  color: var(--sw-ink-1);
+  font-weight: 550;
 }
+
+/* Monochrome Swiss Switch */
 .opd-switch {
   position: relative;
   width: 34px;
@@ -291,47 +372,49 @@ const DOCK_CSS = `
   corner-shape: round;
   border: 0;
   padding: 0;
-  background: var(--dsw-alias-bg-layer-3);
+  background: var(--sw-sw-off);
   cursor: pointer;
   flex: none;
+  transition: background-color 160ms ease;
 }
-.opd-switch[aria-checked="true"] {
-  background: var(--dsw-alias-brand-primary);
-}
+.opd-switch[aria-checked="true"] { background: var(--sw-sw-on); }
 .opd-switch::after {
   content: "";
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 15px;
-  height: 15px;
+  top: 2.5px;
+  left: 2.5px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   corner-shape: round;
-  background: #fff;
-  transition: transform 160ms ease;
+  background: var(--sw-sw-thumb);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
 }
 .opd-switch[aria-checked="true"]::after {
   transform: translateX(15px);
-  background: var(--dsw-alias-label-primary-foreground, #fff);
+  background: var(--sw-sw-thumb-on);
 }
+
 .opd-input, .opd-textarea, .opd-select {
   width: 100%;
   box-sizing: border-box;
-  padding: 6px 8px;
-  border-radius: var(--dsw-radius-xs, 6px);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--sw-surf-bd);
+  background: var(--sw-trk);
+  color: var(--sw-ink-1);
   font-size: 12px;
+  outline: none;
 }
+.opd-input:focus, .opd-textarea:focus, .opd-select:focus { border-color: var(--sw-baseline); }
 .opd-textarea {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   min-height: 76px;
   resize: vertical;
 }
 .opd-slider {
-  width: 140px;
-  accent-color: var(--dsw-alias-brand-primary);
+  width: 136px;
+  accent-color: var(--sw-cursor);
 }
 .opd-codex-grid {
   display: grid;
@@ -339,79 +422,100 @@ const DOCK_CSS = `
   gap: 6px;
 }
 .opd-codex-item {
-  padding: 6px 8px;
-  border-radius: var(--dsw-radius-xs, 7px);
-  border: 1px solid var(--dsw-alias-border-l1);
-  background: var(--dsw-alias-bg-layer-2);
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--sw-seam);
+  background: var(--sw-trk);
   opacity: 0.56;
   font-size: 11px;
 }
 .opd-codex-item[data-unlocked="1"] {
   opacity: 1;
-  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 55%, var(--dsw-alias-border-l2));
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, var(--dsw-alias-bg-layer-2));
+  border-color: var(--sw-thmb-bd);
+  background: var(--sw-thmb);
 }
 .opd-bond-bar {
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
   corner-shape: round;
-  background: var(--dsw-alias-bg-layer-3);
+  background: var(--sw-trk);
   overflow: hidden;
   flex: 1;
 }
 .opd-bond-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--dsw-alias-brand-primary), #a78bfa);
+  background: var(--sw-cursor);
+  opacity: 0.78;
 }
 .opd-wp-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px;
-  border-radius: var(--dsw-radius-xs, 6px);
-  border: 1px solid var(--dsw-alias-border-l1);
-  background: var(--dsw-alias-bg-layer-2);
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--sw-seam);
+  background: var(--sw-trk);
   font-size: 11.5px;
 }
 .opd-undo-toast {
   position: fixed;
   bottom: 20px;
   right: 20px;
-  z-index: 2147483500;
+  z-index: 2147483650;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 8px 14px;
-  border-radius: var(--dsw-radius-sm, 10px);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-specific-menu, var(--dsw-alias-bg-overlay));
-  color: var(--dsw-alias-label-primary);
-  box-shadow: 0 14px 36px -10px rgb(0 0 0 / 0.55);
+  border-radius: 9px;
+  border: 1px solid var(--sw-surf-bd);
+  background: var(--sw-shell);
+  color: var(--sw-ink-1);
+  box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.55);
   font-size: 12px;
 }
+
+/* Native inline Settings Page variant (Plugins -> Config & Settings -> Obsidian Prism) */
 .opd-settings-page {
   display: flex;
   flex-direction: column;
   gap: 12px;
   width: 100%;
   max-width: 780px;
-  color: var(--dsw-alias-label-primary);
-  font-size: 12.5px;
+  background: transparent;
 }
 .opd-settings-page .opd-dock-head {
   padding: 4px 0 10px;
-}
-.opd-settings-page .opd-dock-search-wrap {
-  padding: 0 0 8px;
-  border-bottom: 0;
+  background: transparent;
 }
 .opd-settings-page .opd-dock-tabs {
-  padding: 4px 0 10px;
+  display: flex;
   flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 0 8px;
+  border-bottom: 1px solid var(--sw-seam);
+}
+.opd-settings-page .opd-dock-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sw-ink-3);
+  font-size: 12px;
+  cursor: pointer;
+}
+.opd-settings-page .opd-dock-tab[aria-selected="true"] {
+  border-color: var(--sw-thmb-bd);
+  background: var(--sw-thmb);
+  color: var(--sw-ink-1);
+  font-weight: 550;
 }
 .opd-settings-page .opd-dock-body {
-  padding: 4px 0 18px;
+  padding: 0 0 18px;
+  background: transparent;
   overflow: visible;
 }
 `
@@ -1154,67 +1258,68 @@ export function createPrismDock(React) {
       ),
     )
 
-    const panelInner = h(React.Fragment, null,
-      h('div', { className: 'opd-dock-head' },
+    const railIcon = (tabId) => {
+      const common = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }
+      if (tabId === 'appearance') return h('svg', common, h('polygon', { points: '8,1.8 14,12.6 2,12.6' }))
+      if (tabId === 'workspace') return h('svg', common, h('rect', { x: 2, y: 2.5, width: 12, height: 11, rx: 1.5 }), h('line', { x1: 6, y1: 2.5, x2: 6, y2: 13.5 }))
+      if (tabId === 'wallpaper') return h('svg', common, h('rect', { x: 2, y: 2.5, width: 12, height: 11, rx: 1.5 }), h('circle', { cx: 5.5, cy: 6, r: 1 }), h('path', { d: 'M2.5 11.5 L6.5 8 L9.5 10.5 L11.5 8.5 L13.5 11.5' }))
+      if (tabId === 'mascot') return h('svg', common, h('rect', { x: 3.5, y: 5, width: 9, height: 7, rx: 2 }), h('circle', { cx: 6.2, cy: 8.2, r: 0.7, fill: 'currentColor' }), h('circle', { cx: 9.8, cy: 8.2, r: 0.7, fill: 'currentColor' }), h('path', { d: 'M5 5 L3.8 2.8 M11 5 L12.2 2.8' }))
+      if (tabId === 'ai') return h('svg', common, h('path', { d: 'M8 2 L9.4 6.2 L13.8 7.6 L9.4 9 L8 13.2 L6.6 9 L2.2 7.6 L6.6 6.2 Z' }))
+      return h('svg', common, h('circle', { cx: 8, cy: 8, r: 2.2 }), h('path', { d: 'M8 1.8 V3.4 M8 12.6 V14.2 M1.8 8 H3.4 M12.6 8 H14.2 M3.6 3.6 L4.8 4.8 M11.2 11.2 L12.4 12.4 M12.4 3.6 L11.2 4.8 M4.8 11.2 L3.6 12.4' }))
+    }
+
+    const headBlock = h('div', { className: 'opd-dock-head' },
+      h('div', { className: 'opd-dock-head-top' },
         h('div', null,
           h('h2', { className: 'opd-dock-title' }, inline ? t('title') : t('dock.title')),
-          h('div', { className: 'opd-dock-sub' }, inline ? t('desc') : t('dock.subtitle')),
+          inline && h('div', { className: 'opd-dock-sub' }, t('desc')),
         ),
-        !inline && h('button', { type: 'button', className: 'opd-btn', onClick: () => controller.setDockOpen(false) }, 'Esc'),
-      ),
-      h('div', { className: 'opd-dock-search-wrap' },
-        h('input', {
-          ref: searchRef,
-          type: 'search',
-          className: 'opd-dock-search',
-          placeholder: t('dock.search'),
-          value: search,
-          onChange: e => setSearch(e.target.value),
-        }),
-      ),
-      h('div', { className: 'opd-dock-tabs', role: 'tablist' },
-        visibleTabs.map((tabId, idx) => h('button', {
-          key: tabId,
+        !inline && h('button', {
           type: 'button',
-          role: 'tab',
-          className: 'opd-dock-tab',
-          'aria-selected': activeTab === tabId,
-          onClick: () => setActiveTab(tabId),
-        },
-          h('span', null, `${idx + 1}. ${t(`dock.tab.${tabId}`)}`),
-          HIDEABLE_MODULES.includes(tabId) && h('span', {
-            className: 'opd-dock-tab-hide',
-            title: 'Hide tab',
-            onClick: (e) => {
-              e.stopPropagation()
-              controller.hideModule(tabId, t(`dock.tab.${tabId}`))
-            },
-          }, '×'),
-        )),
+          className: 'opd-dock-head-btn',
+          title: t('dock.close'),
+          'aria-label': t('dock.close'),
+          onClick: () => controller.setDockOpen(false),
+        }, '×'),
       ),
-      h('div', { className: 'opd-dock-body' },
-        activeTab === 'appearance' && renderAppearance(),
-        activeTab === 'workspace' && renderWorkspace(),
-        activeTab === 'system' && renderSystem(),
-        activeTab === 'wallpaper' && renderWallpaper(),
-        activeTab === 'mascot' && renderMascot(),
-        activeTab === 'ai' && renderAi(),
-      ),
+      h('input', {
+        ref: searchRef,
+        type: 'search',
+        className: 'opd-dock-search',
+        placeholder: t('dock.search'),
+        value: search,
+        onChange: e => setSearch(e.target.value),
+      }),
+    )
+
+    const bodyBlock = h('div', { className: 'opd-dock-body' },
+      activeTab === 'appearance' && renderAppearance(),
+      activeTab === 'workspace' && renderWorkspace(),
+      activeTab === 'system' && renderSystem(),
+      activeTab === 'wallpaper' && renderWallpaper(),
+      activeTab === 'mascot' && renderMascot(),
+      activeTab === 'ai' && renderAi(),
     )
 
     if (inline) {
       return h('div', { className: 'opd-settings-page', 'data-opd-settings-page': '1' },
         h('style', { 'data-opd-dock': '1' }, DOCK_CSS),
-        panelInner,
+        headBlock,
+        h('div', { className: 'opd-dock-tabs', role: 'tablist' },
+          visibleTabs.map((tabId, idx) => h('button', {
+            key: tabId,
+            type: 'button',
+            role: 'tab',
+            className: 'opd-dock-tab',
+            'aria-selected': activeTab === tabId,
+            onClick: () => setActiveTab(tabId),
+          }, `${idx + 1}. ${t(`dock.tab.${tabId}`)}`)),
+        ),
+        bodyBlock,
       )
     }
 
     const activeW = dragSize?.w ?? prefs.dockWidth
-    const activeH = dragSize?.h ?? prefs.dockHeight
-    const shellStyle = activeH > 0
-      ? { width: `${activeW}px`, height: `${activeH}px`, bottom: 'auto' }
-      : { width: `${activeW}px` }
-
     const dockNode = h(React.Fragment, null,
       h('style', { 'data-opd-dock': '1' }, DOCK_CSS),
       h('aside', {
@@ -1222,7 +1327,7 @@ export function createPrismDock(React) {
         className: 'opd-dock-shell',
         role: 'dialog',
         'aria-label': t('dock.title'),
-        style: shellStyle,
+        style: { width: `${activeW}px` },
       },
         h('div', {
           className: 'opd-dock-resizer',
@@ -1230,19 +1335,22 @@ export function createPrismDock(React) {
           onPointerDown: startResize('x'),
           onDoubleClick: resetDockSize,
         }),
-        h('div', {
-          className: 'opd-dock-resizer-bottom',
-          title: '拖拽调节高度 · 双击还原',
-          onPointerDown: startResize('y'),
-          onDoubleClick: resetDockSize,
-        }),
-        h('div', {
-          className: 'opd-dock-resizer-corner',
-          title: '拖拽调节宽高 · 双击还原',
-          onPointerDown: startResize('xy'),
-          onDoubleClick: resetDockSize,
-        }),
-        panelInner,
+        headBlock,
+        h('nav', { className: 'opd-dock-rail', role: 'tablist', 'aria-label': t('dock.title') },
+          visibleTabs.map((tabId) => h('button', {
+            key: tabId,
+            type: 'button',
+            role: 'tab',
+            className: 'opd-rail-btn',
+            title: t(`dock.tab.${tabId}`),
+            'aria-selected': activeTab === tabId,
+            onClick: () => setActiveTab(tabId),
+          },
+            railIcon(tabId),
+            h('span', { className: 'opd-rail-lbl' }, t(`dock.tab.${tabId}`).slice(0, 2)),
+          )),
+        ),
+        bodyBlock,
       ),
       undoToast,
     )
