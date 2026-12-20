@@ -81,6 +81,7 @@ export const DEFAULT_PREFS = Object.freeze({
   batterySaver: false,
   showDockTrigger: true,
   dockWidth: 420,
+  dockHeight: 0,
   hiddenDockTabs: [],
 })
 
@@ -158,7 +159,8 @@ export function sanitizePrefs(raw) {
     language: LANG_OPTIONS.includes(src.language) ? src.language : DEFAULT_PREFS.language,
     batterySaver: typeof src.batterySaver === 'boolean' ? src.batterySaver : DEFAULT_PREFS.batterySaver,
     showDockTrigger: typeof src.showDockTrigger === 'boolean' ? src.showDockTrigger : DEFAULT_PREFS.showDockTrigger,
-    dockWidth: clamp(src.dockWidth, 380, 560, DEFAULT_PREFS.dockWidth),
+    dockWidth: clamp(src.dockWidth, 320, 760, DEFAULT_PREFS.dockWidth),
+    dockHeight: Number(src.dockHeight) === 0 ? 0 : clamp(src.dockHeight, 300, 1200, 0),
     hiddenDockTabs: hidden,
   }
 }

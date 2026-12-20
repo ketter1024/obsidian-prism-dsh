@@ -70,6 +70,8 @@ const DOCK_CSS = `
   top: 46px;
   right: 10px;
   bottom: 12px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 58px);
   z-index: 2147483600;
   display: flex;
   flex-direction: column;
@@ -86,11 +88,69 @@ const DOCK_CSS = `
 }
 .opd-dock-resizer {
   position: absolute;
-  top: 0;
-  left: -4px;
-  bottom: 0;
-  width: 8px;
+  top: 10px;
+  left: 0;
+  bottom: 16px;
+  width: 9px;
+  z-index: 5;
   cursor: ew-resize;
+  touch-action: none;
+}
+.opd-dock-resizer::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--dsw-alias-border-l3);
+  opacity: 0.45;
+  transition: opacity 140ms ease, background-color 140ms ease, height 140ms ease;
+}
+.opd-dock-resizer:hover::after {
+  opacity: 1;
+  height: 56px;
+  background: var(--dsw-alias-brand-primary);
+}
+.opd-dock-resizer-bottom {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 9px;
+  z-index: 5;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.opd-dock-resizer-bottom::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 40px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--dsw-alias-border-l3);
+  opacity: 0.4;
+  transition: opacity 140ms ease, background-color 140ms ease, width 140ms ease;
+}
+.opd-dock-resizer-bottom:hover::after {
+  opacity: 1;
+  width: 64px;
+  background: var(--dsw-alias-brand-primary);
+}
+.opd-dock-resizer-corner {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  z-index: 6;
+  cursor: nesw-resize;
+  touch-action: none;
 }
 .opd-dock-head {
   display: flex;
@@ -185,9 +245,10 @@ const DOCK_CSS = `
 }
 .opd-dock-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   min-height: 26px;
 }
 .opd-dock-label {
@@ -411,6 +472,8 @@ export function createPrismDock(React) {
     const [diagBusy, setDiagBusy] = React.useState(false)
     const [bondSnap, setBondSnap] = React.useState(() => getBondSnapshot())
     const [importStatus, setImportStatus] = React.useState('')
+    const [dragSize, setDragSize] = React.useState(null)
+    const shellRef = React.useRef(null)
     const searchRef = React.useRef(null)
     const fileRef = React.useRef(null)
     const importRef = React.useRef(null)
@@ -476,20 +539,45 @@ export function createPrismDock(React) {
       return () => { offBus(); if (typeof offStore === 'function') offStore() }
     }, [isVisible, activeTab])
 
-    const startResize = (event) => {
+    const startResize = (axis) => (event) => {
       event.preventDefault()
+      event.stopPropagation()
+      const rect = shellRef.current?.getBoundingClientRect?.()
       const startX = event.clientX
-      const startW = prefs.dockWidth
+      const startY = event.clientY
+      const startW = rect ? Math.round(rect.width) : prefs.dockWidth
+      const startH = rect ? Math.round(rect.height) : (prefs.dockHeight || Math.max(360, window.innerHeight - 58))
+      const maxW = Math.min(760, Math.max(320, window.innerWidth - 24))
+      const maxH = Math.max(320, window.innerHeight - 58)
+      let latestW = startW
+      let latestH = prefs.dockHeight
+      document.documentElement?.setAttribute?.('data-opd-resizing', '1')
+
       const onMove = (e) => {
-        const next = Math.max(380, Math.min(560, startW + (startX - e.clientX)))
-        controller.update({ dockWidth: next })
+        if (axis === 'x' || axis === 'xy') {
+          latestW = Math.round(Math.max(320, Math.min(maxW, startW + (startX - e.clientX))))
+        }
+        if (axis === 'y' || axis === 'xy') {
+          latestH = Math.round(Math.max(300, Math.min(maxH, startH + (e.clientY - startY))))
+        }
+        setDragSize({ w: latestW, h: latestH })
       }
       const onUp = () => {
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onUp)
+        document.documentElement?.removeAttribute?.('data-opd-resizing')
+        setDragSize(null)
+        controller.update({ dockWidth: latestW, dockHeight: latestH })
       }
       window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', onUp)
+      window.addEventListener('pointercancel', onUp)
+    }
+
+    const resetDockSize = () => {
+      setDragSize(null)
+      controller.update({ dockWidth: 420, dockHeight: 0 })
     }
 
     const q = search.trim().toLowerCase()
@@ -1136,15 +1224,39 @@ export function createPrismDock(React) {
       )
     }
 
+    const activeW = dragSize?.w ?? prefs.dockWidth
+    const activeH = dragSize?.h ?? prefs.dockHeight
+    const shellStyle = activeH > 0
+      ? { width: `${activeW}px`, height: `${activeH}px`, bottom: 'auto' }
+      : { width: `${activeW}px` }
+
     const dockNode = h(React.Fragment, null,
       h('style', { 'data-opd-dock': '1' }, DOCK_CSS),
       h('aside', {
+        ref: shellRef,
         className: 'opd-dock-shell',
         role: 'dialog',
         'aria-label': t('dock.title'),
-        style: { width: `${prefs.dockWidth}px` },
+        style: shellStyle,
       },
-        h('div', { className: 'opd-dock-resizer', onPointerDown: startResize }),
+        h('div', {
+          className: 'opd-dock-resizer',
+          title: '拖拽调节宽度 · 双击还原',
+          onPointerDown: startResize('x'),
+          onDoubleClick: resetDockSize,
+        }),
+        h('div', {
+          className: 'opd-dock-resizer-bottom',
+          title: '拖拽调节高度 · 双击还原',
+          onPointerDown: startResize('y'),
+          onDoubleClick: resetDockSize,
+        }),
+        h('div', {
+          className: 'opd-dock-resizer-corner',
+          title: '拖拽调节宽高 · 双击还原',
+          onPointerDown: startResize('xy'),
+          onDoubleClick: resetDockSize,
+        }),
         panelInner,
       ),
       undoToast,
