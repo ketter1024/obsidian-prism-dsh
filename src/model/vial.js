@@ -30,8 +30,10 @@ export const VIAL_CSS = `
   pointer-events: none !important;
   z-index: 6 !important;
 }
-[data-opd-dock-host="1"] > [data-opd-dock-inline="1"] [data-slot="conversation.composer.dock"] {
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"] [data-slot="conversation.composer.dock"],
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"] [data-slot="conversation.composer.dock"] > div {
   display: flex !important;
+  flex-wrap: nowrap !important;
   align-items: center !important;
   justify-content: flex-end !important;
   gap: 10px !important;
@@ -47,17 +49,13 @@ export const VIAL_CSS = `
 [data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-slot="conversation.composer.dock"] > * {
   pointer-events: auto !important;
   flex-shrink: 0 !important;
+  white-space: nowrap !important;
 }
-[data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-opd-dock-compact="1"],
-[data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-opd-dock-compact="1"] [data-slot="conversation.composer.dock"] {
-  gap: 6px !important;
-  font-size: 10.5px !important;
-}
-[data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-opd-dock-compact="1"] [data-composer-stat] {
-  min-width: 0 !important;
-  flex-shrink: 1 !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+/* Narrow mode (matching Antigravity): hide secondary telemetry cleanly, keep ONLY the compact 34% context pill on 1 line */
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-opd-dock-mode="vial-only"] [data-slot="conversation.composer.dock"] > :not([data-slot-item="usage"]):not(.opd-vial-btn):not(:has(.opd-vial-btn)):not(:has(circle[stroke-dasharray])),
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-opd-dock-mode="vial-only"][data-slot="conversation.composer.dock"] > :not([data-slot-item="usage"]):not(.opd-vial-btn):not(:has(.opd-vial-btn)):not(:has(circle[stroke-dasharray])),
+[data-opd-dock-host="1"] > [data-opd-dock-inline="1"][data-opd-dock-mode="vial-only"] [data-composer-stat]:not(:has(.opd-vial-btn)):not(:has(circle[stroke-dasharray])) {
+  display: none !important;
 }
 [data-composer-seat] [data-slot="conversation.composer.dock"]:not([data-opd-dock-inline="1"]) {
   display: flex;
@@ -182,7 +180,7 @@ export function bindInlineComposerDock() {
     const prev = activeMap.get(seatEl)
     if (!prev) return
     prev.dockRow?.removeAttribute?.('data-opd-dock-inline')
-    prev.dockRow?.removeAttribute?.('data-opd-dock-compact')
+    prev.dockRow?.removeAttribute?.('data-opd-dock-mode')
     prev.dockRow?.style?.removeProperty?.('--opd-dock-left')
     prev.dockRow?.style?.removeProperty?.('--opd-dock-top')
     prev.dockRow?.style?.removeProperty?.('--opd-dock-width')
@@ -217,7 +215,7 @@ export function bindInlineComposerDock() {
       return
     }
     const cr = card.getBoundingClientRect()
-    if (cr.width < 420 || cr.height < 48) {
+    if (cr.width < 320 || cr.height < 48) {
       clearEntry(seatEl)
       return
     }
@@ -258,7 +256,7 @@ export function bindInlineComposerDock() {
     const leftPad = Math.max(14, Math.ceil(leftMax - cr.left + 10))
     const rightPad = Math.max(14, Math.ceil(cr.right - rightMin + 10))
     const freeSpan = cr.width - leftPad - rightPad
-    if (freeSpan < 140) {
+    if (freeSpan < 64) {
       clearEntry(seatEl)
       return
     }
@@ -266,7 +264,6 @@ export function bindInlineComposerDock() {
     if (prev && (prev.dockRow !== dockRow || prev.hostEl !== hostEl)) {
       clearEntry(seatEl)
     }
-    activeMap.set(seatEl, { dockRow, hostEl })
     hostEl.setAttribute('data-opd-dock-host', '1')
     const hostRect = hostEl.getBoundingClientRect()
     const targetCenterY = (rr.top + rr.bottom) * 0.5
@@ -278,17 +275,16 @@ export function bindInlineComposerDock() {
     dockRow.style.setProperty('--opd-dock-top', `${topOffset}px`)
     dockRow.style.setProperty('--opd-dock-width', `${Math.floor(freeSpan)}px`)
 
-    const naturalW = measureDockNaturalWidth(dockEl)
-    if (naturalW > freeSpan + 4) {
-      if (freeSpan < 180) {
-        // Too tight even for compact mode — drop cleanly below composer card without clipping
-        clearEntry(seatEl)
-        return
-      }
-      dockRow.setAttribute('data-opd-dock-compact', '1')
-    } else {
-      dockRow.removeAttribute('data-opd-dock-compact')
+    // Synchronously measure full natural width (unhidden) to decide full vs vial-only with zero visual flicker.
+    const wasVialOnly = dockRow.getAttribute('data-opd-dock-mode') === 'vial-only'
+    let fullWidth = activeMap.get(seatEl)?.fullWidth || 0
+    if (!wasVialOnly || fullWidth === 0 || freeSpan >= fullWidth + 8) {
+      if (wasVialOnly) dockRow.setAttribute('data-opd-dock-mode', 'full')
+      fullWidth = measureDockNaturalWidth(dockEl)
     }
+    const nextMode = fullWidth > freeSpan - 4 ? 'vial-only' : 'full'
+    dockRow.setAttribute('data-opd-dock-mode', nextMode)
+    activeMap.set(seatEl, { dockRow, hostEl, fullWidth })
   }
 
   const refreshObservers = (seats) => {
