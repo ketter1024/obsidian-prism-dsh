@@ -19635,6 +19635,17 @@ var DOCK_CSS = `
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
   color: var(--dsw-alias-label-primary);
 }
+.opd-dock-nav-btn.is-user-row {
+  position: absolute;
+  z-index: 4;
+}
+[data-opd-user-row-host="1"] {
+  position: relative !important;
+}
+[data-slot="sidebar.footer.action"] > [data-slot-item]:has(> .opd-dock-anchor),
+[data-slot="sidebar.footer.action"]:has(> .opd-dock-anchor) > .opd-dock-anchor {
+  display: none !important;
+}
 
 /* v3 Swiss Optical Prism Dock — L-Shell Frame + 48px Icon Rail + Four Zeros Monochrome Controls */
 .opd-dock-shell,
@@ -21122,28 +21133,119 @@ function createPrismDockButton(React3) {
   return function PrismDockButton2({ controller, t }) {
     const show = React3.useSyncExternalStore(controller.subscribe, () => controller.get().showDockTrigger);
     const open = React3.useSyncExternalStore(controller.subscribe, () => controller.isDockOpen());
+    const anchorRef = React3.useRef(null);
+    const [dockTarget, setDockTarget] = React3.useState(null);
+    React3.useEffect(() => {
+      if (!show || typeof document === "undefined") {
+        setDockTarget(null);
+        return void 0;
+      }
+      const anchor = anchorRef.current;
+      if (!anchor) return void 0;
+      let currentHost = null;
+      let raf = 0;
+      const observed = /* @__PURE__ */ new Set();
+      const findUserRow = () => {
+        const slotEl = anchor.closest('[data-slot="sidebar.footer.action"]') || anchor.parentElement;
+        if (!slotEl) return null;
+        let cur = slotEl.parentElement;
+        for (let depth = 0; depth < 5 && cur && cur !== document.body; depth++) {
+          const rect = cur.getBoundingClientRect();
+          if (rect.width >= 120 && rect.height >= 32 && rect.height <= 360) {
+            const btns = Array.from(cur.querySelectorAll('button, [role="button"]')).filter((el) => {
+              if (slotEl.contains(el) || el.classList.contains("opd-dock-nav-btn")) return false;
+              const r = el.getBoundingClientRect();
+              return r.width >= 60 && r.height >= 24 && r.height <= 64;
+            });
+            if (btns.length > 0) {
+              btns.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom);
+              return { host: cur, userEl: btns[0] };
+            }
+          }
+          cur = cur.parentElement;
+        }
+        return null;
+      };
+      const measure = () => {
+        raf = 0;
+        const found = findUserRow();
+        if (!found) {
+          if (currentHost) {
+            currentHost.removeAttribute("data-opd-user-row-host");
+            currentHost = null;
+          }
+          setDockTarget((prev) => prev ? null : prev);
+          return;
+        }
+        const { host, userEl } = found;
+        if (currentHost && currentHost !== host) {
+          currentHost.removeAttribute("data-opd-user-row-host");
+        }
+        currentHost = host;
+        host.setAttribute("data-opd-user-row-host", "1");
+        if (ro) {
+          for (const el of [host, userEl]) {
+            if (!observed.has(el)) {
+              ro.observe(el);
+              observed.add(el);
+            }
+          }
+        }
+        const fr = host.getBoundingClientRect();
+        const ur = userEl.getBoundingClientRect();
+        const top = Math.round(ur.top - fr.top + (ur.height - 28) / 2);
+        const right = Math.max(8, Math.round(fr.right - ur.right + 6));
+        setDockTarget((prev) => prev && prev.host === host && prev.top === top && prev.right === right ? prev : { host, top, right });
+      };
+      const schedule = () => {
+        if (!raf) raf = window.requestAnimationFrame(measure);
+      };
+      const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+      const mo = typeof MutationObserver === "function" ? new MutationObserver(schedule) : null;
+      const rootObserve = anchor.closest("aside, nav, [data-sidebar]") || anchor.parentElement?.parentElement;
+      if (mo && rootObserve) mo.observe(rootObserve, { childList: true, subtree: true });
+      window.addEventListener("resize", schedule, { passive: true });
+      measure();
+      return () => {
+        if (raf) window.cancelAnimationFrame(raf);
+        ro?.disconnect();
+        mo?.disconnect();
+        window.removeEventListener("resize", schedule);
+        if (currentHost) {
+          currentHost.removeAttribute("data-opd-user-row-host");
+          currentHost = null;
+        }
+      };
+    }, [show]);
     if (!show) return null;
+    const btnNode = h2(
+      "button",
+      {
+        type: "button",
+        className: `opd-dock-nav-btn${dockTarget ? " is-user-row" : ""}`,
+        style: dockTarget ? { top: `${dockTarget.top}px`, right: `${dockTarget.right}px` } : void 0,
+        title: `${t("dock.title")} (Alt+Shift+P)`,
+        "aria-label": t("dock.title"),
+        "aria-pressed": open,
+        onClick: () => controller.setDockOpen(!open)
+      },
+      h2(
+        "svg",
+        { width: 15, height: 15, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.35, strokeLinejoin: "round", "aria-hidden": true },
+        h2("polygon", { points: "8,1.5 14,12.8 2,12.8" }),
+        h2("line", { x1: 8, y1: 1.5, x2: 8, y2: 12.8, strokeOpacity: 0.5 })
+      )
+    );
     return h2(
       React3.Fragment,
       null,
       h2("style", { "data-opd-dock-btn": "1" }, DOCK_CSS),
-      h2(
-        "button",
-        {
-          type: "button",
-          className: "opd-dock-nav-btn",
-          title: `${t("dock.title")} (Alt+Shift+P)`,
-          "aria-label": t("dock.title"),
-          "aria-pressed": open,
-          onClick: () => controller.setDockOpen(!open)
-        },
-        h2(
-          "svg",
-          { width: 15, height: 15, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.35, strokeLinejoin: "round", "aria-hidden": true },
-          h2("polygon", { points: "8,1.5 14,12.8 2,12.8" }),
-          h2("line", { x1: 8, y1: 1.5, x2: 8, y2: 12.8, strokeOpacity: 0.5 })
-        )
-      )
+      h2("span", {
+        ref: anchorRef,
+        className: dockTarget ? "opd-dock-anchor" : void 0,
+        style: { display: "none" }
+      }),
+      dockTarget && typeof ReactDOM2?.createPortal === "function" ? ReactDOM2.createPortal(btnNode, dockTarget.host) : btnNode
     );
   };
 }
