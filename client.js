@@ -11395,6 +11395,234 @@ function createComposerRim(React3) {
   };
 }
 
+// src/optical/holiday-snow.js
+var SNOW_CSS = `
+.opd-snow-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 18;
+  display: block;
+}
+[data-conversation-region="chat"]:is([data-content-phase="active"],[data-content-phase="settling"]) .opd-snow-canvas {
+  right: var(--dsh-chat-end-inset, 0px);
+  width: calc(100% - var(--dsh-chat-end-inset, 0px));
+}
+`;
+var MAX_FLAKES = 46;
+var MAX_PUFFS = 36;
+function makeFlake(w, h2, randomY) {
+  const r = 1.1 + Math.random() * 2.1;
+  return {
+    x: Math.random() * Math.max(1, w),
+    y: randomY ? Math.random() * Math.max(1, h2) : -r * 2 - Math.random() * 24,
+    r,
+    vy: 18 + Math.random() * 26 + r * 4,
+    vx: (Math.random() - 0.5) * 14,
+    phase: Math.random() * Math.PI * 2,
+    freq: 0.7 + Math.random() * 1.1,
+    alpha: 0.35 + Math.random() * 0.5
+  };
+}
+function createHolidaySnow(React3) {
+  const h2 = React3.createElement;
+  return function HolidaySnow2({ enabled, scheme }) {
+    const canvasRef = React3.useRef(null);
+    React3.useEffect(() => {
+      if (!enabled || typeof window === "undefined") return void 0;
+      const canvas = canvasRef.current;
+      if (!canvas) return void 0;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return void 0;
+      const chatEl = canvas.closest('[data-conversation-region="chat"]');
+      if (chatEl?.getAttribute("data-conversation-variant") === "embedded") return void 0;
+      const reducedMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let disposed = false;
+      let raf = 0;
+      let resizeTimer = 0;
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      let lastNow = performance.now();
+      let lastTypeAt = 0;
+      const flakes = [];
+      const puffs = [];
+      const resize = () => {
+        if (disposed || !canvas.isConnected) return;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width < 10 || rect.height < 10) return;
+        dpr = Math.min(1.5, window.devicePixelRatio || 1);
+        width = Math.round(rect.width);
+        height = Math.round(rect.height);
+        canvas.width = Math.max(1, Math.round(width * dpr));
+        canvas.height = Math.max(1, Math.round(height * dpr));
+        if (flakes.length === 0) {
+          const count = reducedMotion ? 18 : MAX_FLAKES;
+          for (let i = 0; i < count; i++) flakes.push(makeFlake(width, height, true));
+        }
+      };
+      const spawnPuffs = (x, y, count = 5) => {
+        for (let i = 0; i < count; i++) {
+          if (puffs.length >= MAX_PUFFS) puffs.shift();
+          puffs.push({
+            x: x + (Math.random() - 0.5) * 44,
+            y: y + (Math.random() - 0.5) * 4,
+            vx: (Math.random() - 0.5) * 28,
+            vy: -10 - Math.random() * 18,
+            r: 1.5 + Math.random() * 2.4,
+            life: 0,
+            maxLife: 0.55 + Math.random() * 0.45
+          });
+        }
+      };
+      const drawSnowRidge = (cardRect, canvasRect) => {
+        const left = cardRect.left - canvasRect.left + 14;
+        const right = cardRect.right - canvasRect.left - 14;
+        const top = cardRect.top - canvasRect.top;
+        const span = right - left;
+        if (span < 80 || top < 0 || top > height) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(left, top + 1);
+        const steps = 28;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const x = left + u * span;
+          const edge = Math.sin(u * Math.PI);
+          const mound = (Math.sin(u * Math.PI * 3.2 + 0.4) * 0.35 + Math.sin(u * Math.PI * 7.5 + 1.8) * 0.22 + 0.78) * edge;
+          const hPx = Math.max(0, mound * 7.2);
+          ctx.lineTo(x, top + 1 - hPx);
+        }
+        ctx.lineTo(right, top + 1);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, top - 8, 0, top + 2);
+        if (scheme === "light") {
+          grad.addColorStop(0, "rgba(241, 246, 255, 0.96)");
+          grad.addColorStop(1, "rgba(210, 224, 244, 0.85)");
+        } else {
+          grad.addColorStop(0, "rgba(240, 247, 255, 0.92)");
+          grad.addColorStop(0.65, "rgba(212, 228, 248, 0.82)");
+          grad.addColorStop(1, "rgba(176, 198, 230, 0.55)");
+        }
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.strokeStyle = scheme === "light" ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.48)";
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.restore();
+      };
+      const draw = (now) => {
+        raf = 0;
+        if (disposed) return;
+        if (document.hidden || document.documentElement?.getAttribute("data-opd-resizing") === "1") {
+          lastNow = now;
+          raf = window.requestAnimationFrame(draw);
+          return;
+        }
+        const dt = Math.min(0.05, Math.max(0, (now - lastNow) / 1e3));
+        lastNow = now;
+        if (width <= 0 || height <= 0) {
+          resize();
+        }
+        if (width > 0 && height > 0) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, width, height);
+          const card = chatEl?.querySelector("[data-composer-card]");
+          const canvasRect = canvas.getBoundingClientRect();
+          const cardRect = card ? card.getBoundingClientRect() : null;
+          if (cardRect && cardRect.width > 120 && cardRect.height > 24) {
+            drawSnowRidge(cardRect, canvasRect);
+          }
+          const flakeColor = scheme === "light" ? "148, 178, 224" : "232, 242, 255";
+          for (const f of flakes) {
+            if (!reducedMotion) {
+              f.phase += dt * f.freq;
+              f.x += (f.vx + Math.sin(f.phase) * 14) * dt;
+              f.y += f.vy * dt;
+              if (f.y > height + 6) {
+                Object.assign(f, makeFlake(width, height, false));
+              } else if (f.x < -8) {
+                f.x = width + 6;
+              } else if (f.x > width + 8) {
+                f.x = -6;
+              }
+            }
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(${flakeColor}, ${f.alpha.toFixed(2)})`;
+            ctx.fill();
+          }
+          for (let i = puffs.length - 1; i >= 0; i--) {
+            const p = puffs[i];
+            p.life += dt;
+            if (p.life >= p.maxLife) {
+              puffs.splice(i, 1);
+              continue;
+            }
+            p.vy += 42 * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            const a = (1 - p.life / p.maxLife) * 0.65;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(${flakeColor}, ${a.toFixed(2)})`;
+            ctx.fill();
+          }
+        }
+        if (!reducedMotion) {
+          raf = window.requestAnimationFrame(draw);
+        }
+      };
+      const onInput = (event) => {
+        if (reducedMotion || disposed) return;
+        const target = event.target;
+        if (!(target instanceof Element) || !target.closest("[data-composer-card]")) return;
+        const now = performance.now();
+        if (now - lastTypeAt < 110) return;
+        lastTypeAt = now;
+        const card = chatEl?.querySelector("[data-composer-card]");
+        if (!card) return;
+        const cr = card.getBoundingClientRect();
+        const cvr = canvas.getBoundingClientRect();
+        const x = cr.left - cvr.left + cr.width * (0.15 + Math.random() * 0.7);
+        const y = cr.top - cvr.top - 2;
+        spawnPuffs(x, y, 4);
+      };
+      const onResize = () => {
+        if (resizeTimer) window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(() => {
+          resizeTimer = 0;
+          resize();
+          if (reducedMotion) draw(performance.now());
+        }, 160);
+      };
+      const ro = typeof ResizeObserver === "function" ? new ResizeObserver(onResize) : null;
+      if (chatEl) ro?.observe(chatEl);
+      chatEl?.addEventListener("input", onInput, true);
+      window.addEventListener("resize", onResize, { passive: true });
+      resize();
+      raf = window.requestAnimationFrame(draw);
+      return () => {
+        disposed = true;
+        if (raf) window.cancelAnimationFrame(raf);
+        if (resizeTimer) window.clearTimeout(resizeTimer);
+        ro?.disconnect();
+        chatEl?.removeEventListener("input", onInput, true);
+        window.removeEventListener("resize", onResize);
+      };
+    }, [enabled, scheme]);
+    if (!enabled) return null;
+    return h2(
+      React3.Fragment,
+      null,
+      h2("style", { "data-opd-snow": "1" }, SNOW_CSS),
+      h2("canvas", { ref: canvasRef, className: "opd-snow-canvas", "aria-hidden": true })
+    );
+  };
+}
+
 // src/motion/motion.js
 var import_motion_engine = __toESM(require_motion_engine(), 1);
 var MOTION_STYLE_ATTR = "data-opd-motion";
@@ -18818,6 +19046,7 @@ var DEFAULT_PREFS = Object.freeze({
   showPet: true,
   petRoster: "quad-minis",
   winterDecor: false,
+  holidaySnow: false,
   heroSweep: true,
   showHeatmap: true,
   heatmapCollapsed: false,
@@ -18888,6 +19117,7 @@ function sanitizePrefs(raw) {
     showPet: typeof src.showPet === "boolean" ? src.showPet : DEFAULT_PREFS.showPet,
     petRoster: PET_ROSTERS.includes(src.petRoster) ? src.petRoster : DEFAULT_PREFS.petRoster,
     winterDecor: typeof src.winterDecor === "boolean" ? src.winterDecor : DEFAULT_PREFS.winterDecor,
+    holidaySnow: typeof src.holidaySnow === "boolean" ? src.holidaySnow : DEFAULT_PREFS.holidaySnow,
     heroSweep: typeof src.heroSweep === "boolean" ? src.heroSweep : DEFAULT_PREFS.heroSweep,
     showHeatmap: typeof src.showHeatmap === "boolean" ? src.showHeatmap : DEFAULT_PREFS.showHeatmap,
     heatmapCollapsed: typeof src.heatmapCollapsed === "boolean" ? src.heatmapCollapsed : DEFAULT_PREFS.heatmapCollapsed,
@@ -19974,6 +20204,12 @@ function createPrismDock(React3) {
           { className: "opd-dock-row" },
           h2("span", { className: "opd-dock-label" }, t("heatmap.setting")),
           h2(Switch, { checked: prefs.showHeatmap, onChange: (v) => controller.update({ showHeatmap: v }), label: t("heatmap.setting") })
+        ),
+        h2(
+          "div",
+          { className: "opd-dock-row" },
+          h2("span", { className: "opd-dock-label" }, t("holidaySnow")),
+          h2(Switch, { checked: prefs.holidaySnow, onChange: (v) => controller.update({ holidaySnow: v }), label: t("holidaySnow") })
         )
       ),
       match("bubble", "facet", "duotone", "compact", "sidebar", "composer", "气泡", "切面", "双色", "紧凑", "侧栏", "输入框") && h2(
@@ -20147,6 +20383,12 @@ function createPrismDock(React3) {
           { className: "opd-dock-row" },
           h2("span", { className: "opd-dock-label" }, t("heatmap.setting")),
           h2(Switch, { checked: prefs.showHeatmap, onChange: (v) => controller.update({ showHeatmap: v }), label: t("heatmap.setting") })
+        ),
+        h2(
+          "div",
+          { className: "opd-dock-row" },
+          h2("span", { className: "opd-dock-label" }, t("holidaySnow")),
+          h2(Switch, { checked: prefs.holidaySnow, onChange: (v) => controller.update({ holidaySnow: v }), label: t("holidaySnow") })
         )
       ),
       match("fold", "outline", "draft", "guard", "compact", "session", "折叠", "大纲", "草稿", "临界", "会话") && h2(
@@ -20321,6 +20563,12 @@ function createPrismDock(React3) {
             { className: "opd-dock-row" },
             h2("span", { className: "opd-dock-label" }, t("pet.winterDecor")),
             h2(Switch, { checked: prefs.winterDecor, onChange: (v) => controller.update({ winterDecor: v }), label: t("pet.winterDecor") })
+          ),
+          h2(
+            "div",
+            { className: "opd-dock-row" },
+            h2("span", { className: "opd-dock-label" }, t("holidaySnow")),
+            h2(Switch, { checked: prefs.holidaySnow, onChange: (v) => controller.update({ holidaySnow: v }), label: t("holidaySnow") })
           ),
           h2(
             "div",
@@ -20884,6 +21132,7 @@ var COPY = {
     "pet.roster.minis": "双宠 + 迷你蟹",
     "pet.roster.quad-minis": "四宠 + 迷你蟹",
     "pet.winterDecor": "冬日圣诞装扮",
+    holidaySnow: "冬日飘雪与积雪",
     "pet.feedDonut": "喂甜甜圈",
     "pet.feedCoffee": "喂咖啡",
     "pet.pat": "轻拍",
@@ -21148,6 +21397,7 @@ var COPY = {
     "pet.roster.minis": "Duo + mini crabs",
     "pet.roster.quad-minis": "Quad + mini crabs",
     "pet.winterDecor": "Winter hat & scarf",
+    holidaySnow: "Winter snowfall & roof snow",
     "pet.feedDonut": "Feed Donut",
     "pet.feedCoffee": "Feed Coffee",
     "pet.pat": "Pat",
@@ -21334,6 +21584,7 @@ var HeroSweep = createHeroSweep(React2);
 var HeroHeatmap = createHeroHeatmap(React2);
 var StudioExtras = createStudioExtras(React2);
 var ComposerRim = createComposerRim(React2);
+var HolidaySnow = createHolidaySnow(React2);
 var ConvAura = createConvAura(React2);
 function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }) {
   const heroSweep = React2.useSyncExternalStore(controller.subscribe, () => controller.get().heroSweep);
@@ -21344,6 +21595,7 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
   const showHeatmap = React2.useSyncExternalStore(controller.subscribe, () => controller.get().showHeatmap);
   const heatmapCollapsed = React2.useSyncExternalStore(controller.subscribe, () => controller.get().heatmapCollapsed);
   const convAura = React2.useSyncExternalStore(controller.subscribe, () => controller.get().convAura);
+  const holidaySnow = React2.useSyncExternalStore(controller.subscribe, () => controller.get().holidaySnow);
   const batterySaver = React2.useSyncExternalStore(controller.subscribe, () => controller.get().batterySaver);
   const palette = React2.useSyncExternalStore(controller.subscribe, () => controller.getResolvedPalette());
   const accent = React2.useSyncExternalStore(controller.subscribe, () => controller.getResolvedAccent());
@@ -21393,6 +21645,7 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
     }) : null,
     hero && showHeatmap && !heatmapCollapsed ? React2.createElement(StudioExtras, { useSessions, t }) : null,
     React2.createElement(ConvAura, { enabled: convAura && !batterySaver }),
+    React2.createElement(HolidaySnow, { enabled: holidaySnow && !batterySaver, scheme }),
     React2.createElement(ComposerRim, { controller }),
     React2.createElement(ComposerMascotOverlay, { controller, t }),
     children

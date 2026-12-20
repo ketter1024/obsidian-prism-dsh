@@ -2,6 +2,7 @@ import { AMBIENT_CSS, SQUIRCLE_CSS, THEMES } from './optical/themes.js'
 import { clearVisualAccents, syncVisualAccents } from './optical/visual-accents.js'
 import { clearCustomAssets, fetchHostCustomCss, syncCustomAssets } from './optical/custom-assets.js'
 import { createComposerRim } from './optical/rim.js'
+import { createHolidaySnow } from './optical/holiday-snow.js'
 import { bindMotion } from './motion/motion.js'
 import { bindSmoothCaret } from './motion/smooth-caret.js'
 import { bindStreamChoreography, createConvAura } from './motion/stream-choreography.js'
@@ -51,6 +52,7 @@ const HeroSweep = createHeroSweep(React)
 const HeroHeatmap = createHeroHeatmap(React)
 const StudioExtras = createStudioExtras(React)
 const ComposerRim = createComposerRim(React)
+const HolidaySnow = createHolidaySnow(React)
 const ConvAura = createConvAura(React)
 
 function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }) {
@@ -62,6 +64,7 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
   const showHeatmap = React.useSyncExternalStore(controller.subscribe, () => controller.get().showHeatmap)
   const heatmapCollapsed = React.useSyncExternalStore(controller.subscribe, () => controller.get().heatmapCollapsed)
   const convAura = React.useSyncExternalStore(controller.subscribe, () => controller.get().convAura)
+  const holidaySnow = React.useSyncExternalStore(controller.subscribe, () => controller.get().holidaySnow)
   const batterySaver = React.useSyncExternalStore(controller.subscribe, () => controller.get().batterySaver)
   const palette = React.useSyncExternalStore(controller.subscribe, () => controller.getResolvedPalette())
   const accent = React.useSyncExternalStore(controller.subscribe, () => controller.getResolvedAccent())
@@ -118,6 +121,7 @@ function HeroStage({ hero, children, useSessions, useWorkspaces, controller, t }
       ? React.createElement(StudioExtras, { useSessions, t })
       : null,
     React.createElement(ConvAura, { enabled: convAura && !batterySaver }),
+    React.createElement(HolidaySnow, { enabled: holidaySnow && !batterySaver, scheme }),
     React.createElement(ComposerRim, { controller }),
     React.createElement(ComposerMascotOverlay, { controller, t }),
     children,
